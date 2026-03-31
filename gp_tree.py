@@ -1,0 +1,368 @@
+"""
+gp_tree.py — Node dataclass, ERC leaves, function set, random tree generation,
+             crossover/mutation operators, and ECLiPSe serialization.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+FEATURE_NAMES = ["deg", "sat", "dom"]
+FUNCTION_NAMES = ["add", "sub", "mul", "protected_div", "max2", "min2"]
+MAX_DEPTH = 4
+MAX_TREE_DEPTH = MAX_DEPTH * 2   # hard cap on offspring depth to prevent bloat
+ERC_LOW, ERC_HIGH = -5.0, 5.0
+ERC_MUTATION_STD = 0.5
+
+# ─── Node ─────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Node:
+    op: str                              # function name | feature name | "__const__"
+    children: list[Node] = field(default_factory=list)
+    const_val: Optional[float] = None   # populated only when op == "__const__"
+
+    def is_leaf(self) -> bool:
+        return not self.children
+
+    def is_const(self) -> bool:
+        return self.op == "__const__"
+
+    def copy(self) -> Node:
+        return Node(
+            op=self.op,
+            children=[c.copy() for c in self.children],
+            const_val=self.const_val,
+        )
+
+    def evaluate(self, features: list[float]) -> float:
+        """Evaluate the tree given features = [deg, sat, dom]."""
+        if self.op == "deg":
+            return features[0]
+        if self.op == "sat":
+            return features[1]
+        if self.op == "dom":
+            return features[2]
+        if self.op == "__const__":
+            return self.const_val
+
+        a = self.children[0].evaluate(features)
+        b = self.children[1].evaluate(features)
+
+        if self.op == "add":
+            return a + b
+        if self.op == "sub":
+            return a - b
+        if self.op == "mul":
+            v = a * b
+            return max(-1e9, min(1e9, v))   # clamp to avoid float overflow
+        if self.op == "protected_div":
+            return a / b if abs(b) > 0.001 else 1.0
+        if self.op == "max2":
+            return max(a, b)
+        if self.op == "min2":
+            return min(a, b)
+        raise ValueError(f"Unknown op: {self.op}")
+
+    def depth(self) -> int:
+        if not self.children:
+            return 0
+        return 1 + max(c.depth() for c in self.children)
+
+    def size(self) -> int:
+        return 1 + sum(c.size() for c in self.children)
+
+    def nodes_list(self) -> list[Node]:
+        """Flat DFS list of all nodes (self first)."""
+        result = [self]
+        for c in self.children:
+            result.extend(c.nodes_list())
+        return result
+
+    def __repr__(self) -> str:
+        if self.is_const():
+            return f"{self.const_val:.3f}"
+        if self.is_leaf():
+            return self.op
+        a, b = self.children
+        return f"{self.op}({a!r}, {b!r})"
+
+
+# ─── Leaf / node factories ────────────────────────────────────────────────────
+
+
+def _random_leaf(rng: random.Random) -> Node:
+    if rng.random() < 0.5:
+        return Node(op=rng.choice(FEATURE_NAMES))
+    return Node(op="__const__", const_val=rng.uniform(ERC_LOW, ERC_HIGH))
+
+
+def _random_function(rng: random.Random) -> str:
+    return rng.choice(FUNCTION_NAMES)
+
+
+# ─── Tree generation ──────────────────────────────────────────────────────────
+
+
+def _full_tree(depth: int, rng: random.Random) -> Node:
+    """All leaves at exactly the given depth."""
+    if depth == 0:
+        return _random_leaf(rng)
+    op = _random_function(rng)
+    return Node(op=op, children=[_full_tree(depth - 1, rng), _full_tree(depth - 1, rng)])
+
+
+def _grow_tree(max_depth: int, rng: random.Random, current_depth: int = 0) -> Node:
+    """Leaves can appear at any depth up to max_depth."""
+    n_terminals = len(FEATURE_NAMES) + 1   # +1 for ERC
+    n_primitives = n_terminals + len(FUNCTION_NAMES)
+    if current_depth >= max_depth or rng.random() < n_terminals / n_primitives:
+        return _random_leaf(rng)
+    op = _random_function(rng)
+    return Node(op=op, children=[
+        _grow_tree(max_depth, rng, current_depth + 1),
+        _grow_tree(max_depth, rng, current_depth + 1),
+    ])
+
+
+def random_tree(max_depth: int = MAX_DEPTH, rng: random.Random = None) -> Node:
+    """Single tree using ramped half-and-half (random depth, random method)."""
+    if rng is None:
+        rng = random.Random()
+    depth = rng.randint(1, max_depth)
+    return _full_tree(depth, rng) if rng.random() < 0.5 else _grow_tree(depth, rng)
+
+
+def ramped_half_and_half(n: int, max_depth: int = MAX_DEPTH, rng: random.Random = None) -> list[Node]:
+    """
+    Standard GP population initialisation.
+    Evenly distributes n individuals across depths 1..max_depth,
+    splitting each depth bucket half full / half grow.
+    """
+    if rng is None:
+        rng = random.Random()
+    depths = list(range(1, max_depth + 1))
+    per_depth = n // len(depths)
+    remainder = n % len(depths)
+    population: list[Node] = []
+    for i, d in enumerate(depths):
+        count = per_depth + (1 if i < remainder else 0)
+        half = count // 2
+        for _ in range(half):
+            population.append(_full_tree(d, rng))
+        for _ in range(count - half):
+            population.append(_grow_tree(d, rng))
+    return population
+
+
+# ─── Subtree navigation helpers ───────────────────────────────────────────────
+
+
+def _get_node_info(root: Node, index: int):
+    """
+    Return (parent_node, child_index, target_node) for the node at DFS index.
+    Root has parent_node=None, child_index=-1.
+    """
+    counter = [0]
+    found = [None]
+
+    def dfs(node, parent, child_idx):
+        if found[0] is not None:
+            return
+        if counter[0] == index:
+            found[0] = (parent, child_idx, node)
+            return
+        counter[0] += 1
+        for i, child in enumerate(node.children):
+            dfs(child, node, i)
+
+    dfs(root, None, -1)
+    return found[0]
+
+
+def _replace_at(root: Node, index: int, new_subtree: Node) -> Node:
+    """Replace node at DFS index with new_subtree. Returns (possibly new) root."""
+    if index == 0:
+        return new_subtree
+    parent, child_idx, _ = _get_node_info(root, index)
+    parent.children[child_idx] = new_subtree
+    return root
+
+
+# ─── Genetic operators ────────────────────────────────────────────────────────
+
+
+def subtree_crossover(p1: Node, p2: Node, rng: random.Random = None) -> tuple[Node, Node]:
+    """
+    Swap a random subtree from p1 into p2 and vice-versa.
+    Both parents are deep-copied before modification.
+    Offspring that exceed MAX_TREE_DEPTH fall back to the respective parent copy.
+    """
+    if rng is None:
+        rng = random.Random()
+    c1, c2 = p1.copy(), p2.copy()
+    idx1 = rng.randint(0, c1.size() - 1)
+    idx2 = rng.randint(0, c2.size() - 1)
+    # Snapshot subtrees before any modification
+    _, _, st1 = _get_node_info(c1, idx1)
+    _, _, st2 = _get_node_info(c2, idx2)
+    st1_copy, st2_copy = st1.copy(), st2.copy()
+    o1 = _replace_at(c1, idx1, st2_copy)
+    o2 = _replace_at(c2, idx2, st1_copy)
+    return (
+        o1 if o1.depth() <= MAX_TREE_DEPTH else p1.copy(),
+        o2 if o2.depth() <= MAX_TREE_DEPTH else p2.copy(),
+    )
+
+
+def subtree_mutation(tree: Node, max_depth: int = MAX_DEPTH, rng: random.Random = None) -> Node:
+    """
+    Replace a random subtree with a freshly generated random tree.
+    Falls back to the original tree if the result would exceed MAX_TREE_DEPTH.
+    """
+    if rng is None:
+        rng = random.Random()
+    child = tree.copy()
+    idx = rng.randint(0, child.size() - 1)
+    result = _replace_at(child, idx, random_tree(max_depth, rng))
+    return result if result.depth() <= MAX_TREE_DEPTH else tree.copy()
+
+
+def erc_mutation(tree: Node, rng: random.Random = None) -> Node:
+    """
+    Gaussian perturbation on a randomly chosen constant leaf.
+    Falls back to subtree_mutation if the tree has no constants.
+    """
+    if rng is None:
+        rng = random.Random()
+    child = tree.copy()
+    consts = [n for n in child.nodes_list() if n.is_const()]
+    if not consts:
+        return subtree_mutation(child, rng=rng)
+    chosen = rng.choice(consts)
+    chosen.const_val += rng.gauss(0, ERC_MUTATION_STD)
+    return child
+
+
+# ─── ECLiPSe serialization ────────────────────────────────────────────────────
+
+
+def tree_to_ecl_expr(node: Node) -> str:
+    """
+    Convert a GP tree to an ECLiPSe arithmetic expression string suitable
+    for use inside `is/2`.  Feature terminals map to Prolog variables
+    Deg / Sat / Dom.  protected_div uses max(0.001, abs(B)) as the
+    denominator to guarantee no division-by-zero.
+    """
+    if node.op == "deg":
+        return "Deg"
+    if node.op == "sat":
+        return "Sat"
+    if node.op == "dom":
+        return "Dom"
+    if node.op == "__const__":
+        return f"{node.const_val:.6f}"
+
+    a = tree_to_ecl_expr(node.children[0])
+    b = tree_to_ecl_expr(node.children[1])
+
+    if node.op == "add":
+        return f"({a} + {b})"
+    if node.op == "sub":
+        return f"({a} - {b})"
+    if node.op == "mul":
+        return f"({a} * {b})"
+    if node.op == "protected_div":
+        # abs() guard; sign loss for negative denominators is acceptable
+        return f"({a} / max(0.001, abs({b})))"
+    if node.op == "max2":
+        return f"max({a}, {b})"
+    if node.op == "min2":
+        return f"min({a}, {b})"
+    raise ValueError(f"Unknown op: {node.op}")
+
+
+_GP_SELECT_TEMPLATE = """\
+
+% ─── GP-evolved selection heuristic (Individual #{rank}) ─────────────────────
+% Python repr: {tree_repr}
+
+gp_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, BestVertex) :-
+    maplist(gp_vertex_score(AdjList, AssignedColors, ColorVarStructs), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+gp_vertex_score(AdjList, AssignedColors, ColorVarStructs, V, Score) :-
+    degree(V, AdjList, Deg0),
+    saturation(V, AdjList, AssignedColors, Sat0),
+    domain_size(ColorVarStructs, V, Dom0),
+    Deg is float(Deg0), Sat is float(Sat0), Dom is float(Dom0),
+    Score is {expr}.
+"""
+
+
+def generate_ecl_solver(tree: Node, template_path: str, output_path: str, rank: int = 1):
+    """
+    Write a complete ECLiPSe solver file derived from template_path but with
+    dsatur_select replaced by a GP-evolved gp_select predicate.
+    """
+    expr = tree_to_ecl_expr(tree)
+    gp_block = _GP_SELECT_TEMPLATE.format(
+        rank=rank,
+        tree_repr=repr(tree),
+        expr=expr,
+    )
+
+    with open(template_path) as f:
+        source = f.read()
+
+    # Patch the one call site in search_dsatur
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "gp_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(gp_block)
+
+
+_FF_BLOCK = """\
+
+% ─── first_fail selection heuristic ─────────────────────────────────────────
+% Select uncolored vertex with smallest domain; break ties by largest degree.
+
+ff_select(Uncolored, AdjList, _AssignedColors, ColorVarStructs, BestVertex) :-
+    maplist(ff_vertex_score(AdjList, ColorVarStructs), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+ff_vertex_score(AdjList, ColorVarStructs, V, Score) :-
+    domain_size(ColorVarStructs, V, Dom),
+    degree(V, AdjList, Deg),
+    Score is -Dom * 1000 + Deg.
+"""
+
+
+def generate_ff_solver(template_path: str, output_path: str):
+    """Write a first_fail variant of the solver."""
+    with open(template_path) as f:
+        source = f.read()
+
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "ff_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(_FF_BLOCK)
