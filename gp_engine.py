@@ -37,12 +37,29 @@ P_CROSSOVER = 0.70
 P_SUBTREE_MUT = 0.20
 # P_ERC_MUT = 1 - P_CROSSOVER - P_SUBTREE_MUT = 0.10
 
+# Parsimony pressure: fitness penalty per tree node
+PARSIMONY_COEFF = 0.001
+
+# Island model: number of sub-populations and migration interval (in generations)
+N_ISLANDS = 3
+MIGRATION_INTERVAL = 20   # migrate best individual from each island every N gens
+
+# After evolution, re-rank this many top individuals using actual ECLiPSe BT counts
+TOP_K_DIRECT = 20
+
 ECLIPSE_BIN = "/home/datadi/Code/coursework/declarative_programming/eclipse/bin/x86_64_linux/eclipse"
 SOLVER_TEMPLATE = Path(__file__).parent / "solver_trace.ecl"
 DATA_DIR = Path(__file__).parent / "data"
 
 STATS_PATH = DATA_DIR / "gp_stats.json"
 COMPARISON_PATH = DATA_DIR / "holdout_comparison.json"
+
+
+# ─── Penalized fitness ────────────────────────────────────────────────────────
+
+
+def _penalized_fitness(ind, traces) -> float:
+    return stratified_ranking_accuracy(ind, traces) - PARSIMONY_COEFF * ind.size()
 
 
 # ─── Tournament selection ─────────────────────────────────────────────────────
@@ -64,12 +81,46 @@ def tournament_select(
 # ─── Generational loop ────────────────────────────────────────────────────────
 
 
+def _evolve_island(
+    island: list[Node],
+    fitnesses: list[float],
+    traces,
+    rng: random.Random,
+) -> tuple[list[Node], list[float]]:
+    """Advance one island by a single generation. Returns (new_island, new_fitnesses)."""
+    best_idx = max(range(len(fitnesses)), key=lambda i: fitnesses[i])
+    new_island: list[Node] = [island[best_idx].copy()]   # elitism
+
+    while len(new_island) < len(island):
+        r = rng.random()
+        if r < P_CROSSOVER:
+            p1 = tournament_select(island, fitnesses, TOURNAMENT_K, rng)
+            p2 = tournament_select(island, fitnesses, TOURNAMENT_K, rng)
+            c1, c2 = subtree_crossover(p1, p2, rng)
+            new_island.append(c1)
+            if len(new_island) < len(island):
+                new_island.append(c2)
+        elif r < P_CROSSOVER + P_SUBTREE_MUT:
+            parent = tournament_select(island, fitnesses, TOURNAMENT_K, rng)
+            new_island.append(subtree_mutation(parent, MAX_DEPTH, rng))
+        else:
+            parent = tournament_select(island, fitnesses, TOURNAMENT_K, rng)
+            new_island.append(erc_mutation(parent, rng))
+
+    new_fitnesses = [_penalized_fitness(ind, traces) for ind in new_island]
+    return new_island, new_fitnesses
+
+
 def evolve(
     traces,
     seed: int = 0,
 ) -> tuple[list[Node], list[float], list[dict]]:
     """
-    Run GP for N_GENERATIONS generations.
+    Run GP for N_GENERATIONS generations using an island model.
+
+    N_ISLANDS sub-populations evolve independently.  Every MIGRATION_INTERVAL
+    generations the best individual from each island is copied into every other
+    island (replacing each island's current worst).
 
     Returns (final_population, final_fitnesses, per_gen_stats).
     per_gen_stats is a list with one entry per generation (0..N_GENERATIONS),
@@ -78,61 +129,144 @@ def evolve(
     rng = random.Random(seed)
 
     print("  Initialising population via ramped half-and-half...")
-    population = ramped_half_and_half(POP_SIZE, MAX_DEPTH, rng)
-    fitnesses = [stratified_ranking_accuracy(ind, traces) for ind in population]
+    all_inds = ramped_half_and_half(POP_SIZE, MAX_DEPTH, rng)
+
+    # Distribute evenly across islands (last island gets any remainder)
+    base = POP_SIZE // N_ISLANDS
+    sizes = [base] * N_ISLANDS
+    for i in range(POP_SIZE % N_ISLANDS):
+        sizes[i] += 1
+    islands: list[list[Node]] = []
+    offset = 0
+    for sz in sizes:
+        islands.append(all_inds[offset:offset + sz])
+        offset += sz
+
+    island_fitnesses: list[list[float]] = [
+        [_penalized_fitness(ind, traces) for ind in isl] for isl in islands
+    ]
 
     per_gen_stats: list[dict] = []
 
     def _record_gen(gen: int):
-        best_idx = max(range(len(fitnesses)), key=lambda i: fitnesses[i])
-        best_fit = fitnesses[best_idx]
-        avg_fit = sum(fitnesses) / len(fitnesses)
-        per_type = per_type_ranking_accuracy(population[best_idx], traces)
+        # Global best across all islands
+        best_fit = float("-inf")
+        best_ind = None
+        for isl, fits in zip(islands, island_fitnesses):
+            idx = max(range(len(fits)), key=lambda i: fits[i])
+            if fits[idx] > best_fit:
+                best_fit = fits[idx]
+                best_ind = isl[idx]
+        all_fits = [f for fits in island_fitnesses for f in fits]
+        avg_fit = sum(all_fits) / len(all_fits)
+        per_type = per_type_ranking_accuracy(best_ind, traces)
+        island_bests = [max(fits) for fits in island_fitnesses]
         per_gen_stats.append({
             "generation": gen,
             "best_fitness": best_fit,
             "avg_fitness": avg_fit,
-            "best_tree_repr": repr(population[best_idx]),
-            "best_tree_size": population[best_idx].size(),
+            "best_tree_repr": repr(best_ind),
+            "best_tree_size": best_ind.size(),
             "per_type_fitness": per_type,
+            "island_best_fitnesses": island_bests,
         })
         type_str = "  ".join(f"{k}={v:.3f}" for k, v in sorted(per_type.items()))
+        isl_str = " | ".join(f"{f:.4f}" for f in island_bests)
         print(
             f"  Gen {gen:3d}/{N_GENERATIONS}  "
             f"best={best_fit:.4f}  avg={avg_fit:.4f}  "
-            f"size={population[best_idx].size():3d}  [{type_str}]"
+            f"size={best_ind.size():3d}  [{type_str}]  islands=[{isl_str}]"
         )
-        return best_idx
 
     for gen in range(N_GENERATIONS):
         _record_gen(gen)
 
-        best_idx = max(range(len(fitnesses)), key=lambda i: fitnesses[i])
-        new_population: list[Node] = [population[best_idx].copy()]   # elitism
+        for isl_idx in range(N_ISLANDS):
+            islands[isl_idx], island_fitnesses[isl_idx] = _evolve_island(
+                islands[isl_idx], island_fitnesses[isl_idx], traces, rng
+            )
 
-        while len(new_population) < POP_SIZE:
-            r = rng.random()
-            if r < P_CROSSOVER:
-                p1 = tournament_select(population, fitnesses, TOURNAMENT_K, rng)
-                p2 = tournament_select(population, fitnesses, TOURNAMENT_K, rng)
-                c1, c2 = subtree_crossover(p1, p2, rng)
-                new_population.append(c1)
-                if len(new_population) < POP_SIZE:
-                    new_population.append(c2)
-            elif r < P_CROSSOVER + P_SUBTREE_MUT:
-                parent = tournament_select(population, fitnesses, TOURNAMENT_K, rng)
-                new_population.append(subtree_mutation(parent, MAX_DEPTH, rng))
-            else:
-                parent = tournament_select(population, fitnesses, TOURNAMENT_K, rng)
-                new_population.append(erc_mutation(parent, rng))
+        # Migration: every MIGRATION_INTERVAL gens, best of each island
+        # replaces the worst individual in every other island.
+        if (gen + 1) % MIGRATION_INTERVAL == 0:
+            migrants = []
+            for isl_idx in range(N_ISLANDS):
+                fits = island_fitnesses[isl_idx]
+                best_idx = max(range(len(fits)), key=lambda i: fits[i])
+                migrants.append((islands[isl_idx][best_idx].copy(), fits[best_idx]))
 
-        population = new_population
-        fitnesses = [stratified_ranking_accuracy(ind, traces) for ind in population]
+            for isl_idx in range(N_ISLANDS):
+                for src_idx, (migrant, migrant_fit) in enumerate(migrants):
+                    if src_idx == isl_idx:
+                        continue
+                    fits = island_fitnesses[isl_idx]
+                    worst_idx = min(range(len(fits)), key=lambda i: fits[i])
+                    islands[isl_idx][worst_idx] = migrant.copy()
+                    island_fitnesses[isl_idx][worst_idx] = migrant_fit
 
     # Final generation stats (gen == N_GENERATIONS)
     _record_gen(N_GENERATIONS)
 
+    # Flatten all islands for return
+    population = [ind for isl in islands for ind in isl]
+    fitnesses = [f for fits in island_fitnesses for f in fits]
     return population, fitnesses, per_gen_stats
+
+
+# ─── Direct backtrack selection ──────────────────────────────────────────────
+
+
+def direct_backtrack_selection(
+    candidates: list[Node],
+    candidate_fits: list[float],
+    top_n: int = 3,
+    n_graphs: int = 12,
+    n_vertices: int = 30,
+    base_seed: int = 8888,
+) -> tuple[list[Node], list[float]]:
+    """
+    Re-rank candidate trees by actual ECLiPSe backtrack count on a small
+    validation corpus (disjoint from training and held-out seeds).
+
+    ER and planted-partition graphs are weighted 2× in the mean BT calculation
+    to prioritise generalisation on the hard graph types.
+
+    Returns (top_n trees, their surrogate fitnesses) sorted by weighted mean BT
+    ascending (fewer backtracks = better).
+    """
+    val_graphs = gen_mixed_corpus(n_vertices, n_graphs, base_seed=base_seed)
+    graph_types = [g["graph_type"] for g in val_graphs]
+    print(
+        f"  Direct BT eval on {n_graphs} validation graphs "
+        f"({graph_types.count('er')} ER, "
+        f"{graph_types.count('regular')} regular, "
+        f"{graph_types.count('planted_partition')} planted_partition)..."
+    )
+
+    results: list[tuple[float, float, Node]] = []   # (weighted_mean_bt, surr_fit, tree)
+    for rank, (tree, surr_fit) in enumerate(zip(candidates, candidate_fits), 1):
+        gp_path = str(DATA_DIR / f"solver_dbt_{rank}.ecl")
+        generate_ecl_solver(tree, str(SOLVER_TEMPLATE), gp_path, rank)
+        bts = [_run_solver(gp_path, i, g) for i, g in enumerate(val_graphs)]
+
+        # Weighted mean — ER and planted_partition count double
+        weighted_sum = weight_sum = 0.0
+        for bt, gtype in zip(bts, graph_types):
+            if bt < 0:
+                continue
+            w = 2.0 if gtype in ("er", "planted_partition") else 1.0
+            weighted_sum += bt * w
+            weight_sum += w
+        mean_bt = weighted_sum / weight_sum if weight_sum > 0 else float("inf")
+        results.append((mean_bt, surr_fit, tree))
+        print(
+            f"    Candidate {rank:2d}/{len(candidates)}: "
+            f"weighted mean BT = {mean_bt:.2f}  (surrogate={surr_fit:.4f})"
+        )
+
+    results.sort(key=lambda x: x[0])
+    top = results[:top_n]
+    return [t for _, _, t in top], [s for _, s, _ in top]
 
 
 # ─── ECLiPSe held-out evaluation ─────────────────────────────────────────────
@@ -261,14 +395,17 @@ if __name__ == "__main__":
         json.dump(stats, f, indent=2)
     print(f"\nPer-generation stats -> {STATS_PATH}")
 
-    # Top-3
+    # Re-rank top-k by direct ECLiPSe backtrack count on a validation corpus
     ranked_idx = sorted(range(len(fitnesses)), key=lambda i: fitnesses[i], reverse=True)
-    top3 = [population[i] for i in ranked_idx[:3]]
-    top3_fits = [fitnesses[i] for i in ranked_idx[:3]]
+    top_k_trees = [population[i] for i in ranked_idx[:TOP_K_DIRECT]]
+    top_k_fits  = [fitnesses[i]  for i in ranked_idx[:TOP_K_DIRECT]]
 
-    print("\nTop-3 individuals:")
+    print(f"\nRe-ranking top-{TOP_K_DIRECT} by direct ECLiPSe backtrack count...")
+    top3, top3_fits = direct_backtrack_selection(top_k_trees, top_k_fits, top_n=3)
+
+    print("\nTop-3 individuals (ranked by direct BT):")
     for rank, (tree, fit) in enumerate(zip(top3, top3_fits), 1):
-        print(f"  #{rank}  fitness={fit:.4f}  size={tree.size()}")
+        print(f"  #{rank}  surrogate_fitness={fit:.4f}  size={tree.size()}")
         print(f"       {tree!r}")
 
     print("\nRunning held-out evaluation...")
