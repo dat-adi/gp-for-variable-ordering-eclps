@@ -181,17 +181,401 @@ best individual transferred well.
 
 ---
 
-## Next steps / open questions
+## Changes made (2026-04-09)
 
-- **ER generalisation**: GP #1 is still worse on ER graphs (7.0 vs 4.0). The
-  stratified fitness weights all types equally, but ER branch-points may need
-  explicit up-weighting or a separate ER-only fitness component.
-- **Direct backtrack fitness**: evaluate GP individuals by running them in
-  ECLiPSe on a small training set and counting actual backtracks. This is
-  slower but directly optimises the objective. Could be used for a final local
-  search on the top-k individuals found by the fast surrogate fitness.
-- **Parsimony pressure**: if tree bloat returns, adding a small size penalty
-  (e.g. `−0.001 × size`) may reduce overfitting.
-- **Diversity / premature convergence**: only GP #1 is useful; GP #2 and #3
-  converged to the same poor local optimum. Consider island models or
-  explicit diversity pressure to maintain multiple viable lineages.
+### Actor-critic correction (`gp_engine.py`)
+
+Motivation from instructor feedback: the GP is already structured as an
+evolution strategy (population = actor, mutation/recombination = policy update)
+but the critic signal was purely surrogate-based (DSATUR trace imitation).
+Introducing a periodic direct BT evaluation closes the gap between the proxy
+fitness and the actual objective.
+
+Two new functions added to `gp_engine.py`:
+
+- `_bt_eval_individual(tree, bt_corpus)` — runs a GP tree as an ECLiPSe solver
+  on a small fixed corpus and returns the weighted mean BT count (ER and
+  planted-partition graphs weighted 2×, consistent with `direct_backtrack_selection`).
+- `_critic_correction(islands, island_fitnesses, traces, bt_corpus)` — collects
+  up to `BT_TOP_K_PER_ISLAND` unique top-surrogate candidates per island,
+  evaluates each with real ECLiPSe BT counts, and injects the `BT_INJECT_N`
+  best (fewest BT) into every island by replacing each island's worst-surrogate
+  individual.
+
+Wired into `evolve()`:
+- A 6-graph critic corpus is generated once at startup (seed 7777, distinct from
+  train/42, val/8888, held-out/9999).
+- `_critic_correction` runs at every migration event (every 20 generations),
+  immediately after migration — 10 correction steps over 200 generations.
+- The critic result (`critic_best_bt`) is stored in `gp_stats.json` for every
+  generation; non-null only at generations following a correction step.
+
+New hyperparameters: `BT_CORPUS_SEED=7777`, `BT_CORPUS_SIZE=6`,
+`BT_TOP_K_PER_ISLAND=3`, `BT_INJECT_N=1`.
+
+**Cost:** ~9 candidates × 6 graphs × 10 events ≈ 540 additional ECLiPSe calls
+per run (on top of the existing surrogate evaluations).
+
+---
+
+---
+
+## Experiment 3 — Actor-critic regression + fix (2026-04-09)
+
+**Results after adding actor-critic (Experiment 2 → broken run):**
+
+| Method | Mean BT | Median BT | Timeouts | ER | planted_partition | regular |
+|---|---|---|---|---|---|---|
+| dsatur | 5.6 | 4 | 0 | 4.0 | 8.5 | 4.2 |
+| gp_1 | 26.0 | 28 | 0 | 41.5 | 34.0 | 2.5 |
+| gp_2 | 26.0 | 28 | 0 | 41.5 | 34.0 | 2.5 |
+| gp_3 | 26.0 | 28 | 0 | 41.5 | 34.0 | 2.5 |
+
+**Root cause:** all three GP individuals produced identical scores because
+`_critic_correction` was injecting the global BT-best individual into
+**every island** at every migration event. After 10 such correction steps
+(200 gens / 20 interval), all 3 islands converged to the same tree.
+The 6-graph critic corpus (seed 7777) is too small to be representative —
+a single tree could overfit those 6 graphs while generalising poorly to ER
+and planted-partition (41.5 and 34.0 vs 7.0 and 5.5 in Exp 2).
+
+**Fix:** `_critic_correction` now evaluates each island's top-k candidates
+independently and injects back into **that island only**. Cross-island
+injection is removed entirely. Each island gets its own locally-BT-best
+individual, preserving the diversity that the island model was designed to
+maintain.
+
+That fix was insufficient — the next run still showed all three GP individuals
+with identical scores (26.0 BT). Post-mortem via `gp_stats.json` revealed two
+further bugs:
+
+---
+
+## Diagnosis: two further bugs found (2026-04-09)
+
+### Bug 1 — Shared RNG destroys island independence
+
+`evolve()` passed the **same `rng` object** to `_evolve_island` for all three
+islands:
+
+```python
+# before fix — shared rng
+islands[isl_idx], ... = _evolve_island(..., rng)
+```
+
+Because `random.Random` is stateful, island 0's crossovers and mutations
+consumed numbers that would have gone to island 1, making all islands
+deterministically correlated. In `gp_stats.json`, island bests were
+`[0.7747, 0.7747, 0.7747]` at generation 20 — identical after the very
+first migration — confirming they had evolved in lockstep, not independently.
+
+**Fix:** each island now gets its own `random.Random(seed + i + 1)` seeded
+from the global seed, giving truly independent evolution.
+
+### Bug 2 — Critic-injected individual eliminated before next correction
+
+The critic found a BT=16 tree at gen 19's migration, injected it, but by
+gen 39 the best critic candidate was BT=34.6. The injected tree's surrogate
+fitness (computed via `_penalized_fitness`) was lower than the dominant tree
+already in the island, so tournament selection eliminated it within a few
+generations — before the next critic correction could build on it.
+
+`gp_stats.json` shows the critic's best BT stabilised at 34.6 from gen 40
+onward, never recovering the gen-20 result of 16.0.
+
+**Fix:** when injecting a BT-good individual, assign it the island's current
+best surrogate fitness rather than its actual (likely lower) surrogate value.
+This shields it from elimination through at least one full generation cycle.
+
+### Also: critic corpus too small (6 → 18 graphs)
+
+A 6-graph corpus has high variance. The same-graph-type balance that drives
+the held-out result is not guaranteed with 6 samples.
+
+**Fix:** `BT_CORPUS_SIZE` increased from 6 to 18 (6 per graph type).
+
+---
+
+## Changes made (2026-04-09, round 2)
+
+| Change | Location |
+|---|---|
+| Per-island `island_rngs[i]` replacing shared `rng` | `evolve()` in `gp_engine.py` |
+| Critic injection uses `island_best_fit` instead of `_penalized_fitness` | `_critic_correction()` |
+| `BT_CORPUS_SIZE` 6 → 18 | hyperparameters in `gp_engine.py` |
+
+---
+
+## Experiment 4 — Regression with fixed actor-critic (2026-04-09)
+
+**Results (N_GENERATIONS=100, all-to-all migration, critic injection with island_best_fit=max):**
+
+| Method | Mean BT | Median BT | Timeouts | ER | planted_partition | regular |
+|---|---|---|---|---|---|---|
+| dsatur | 5.6 | 4 | 0 | 4.0 | 8.5 | 4.2 |
+| gp_1 | 17.8 | 25 | 0 | 27.2 | 22.0 | 4.0 |
+| gp_2 | 17.8 | 25 | 0 | 27.2 | 22.0 | 4.0 |
+| gp_3 | 17.8 | 25 | 0 | 27.2 | 22.0 | 4.0 |
+
+All three GP individuals produce **identical** BT scores — a clear sign that
+population converged to a single tree despite the Exp 3 bug fixes.  Two
+remaining convergence bugs were identified:
+
+### Bug 3 — All-to-all migration still collapses diversity
+
+The previous migration sent the best of **each** island into **every other**
+island.  With 3 islands and 5 migration events over 100 generations, any
+island that temporarily dominates (e.g. after a lucky critic injection)
+rapidly clones itself into all others.  After just 2–3 events all islands
+share the same best tree.
+
+**Fix:** Changed to **ring topology** — island *i* sends its best only to
+island *(i+1) mod N*.  Each migration event is now a single hop; a good
+individual must propagate through the ring over multiple events, giving the
+other islands time to develop distinct lineages.  Also increased
+`MIGRATION_INTERVAL` 20 → 25 to further slow spread.
+
+### Bug 4 — Critic injection with `island_best_fit = max(fits)` causes immediate domination
+
+Assigning the critic-injected tree the **maximum** surrogate fitness of its
+island means tournament selection almost always picks it.  Within one
+generation the injected tree fills the island via elitism + selection, then
+the ring migration spreads it further.  The per-island injection introduced
+in Exp 3 was correct in intent but wrong in implementation.
+
+**Fix:** Injected tree receives the island **mean** surrogate fitness.  It
+survives selection pressure (above the worst) without becoming the instant
+tournament winner.
+
+### Bug 5 — `direct_backtrack_selection` not deduplicating
+
+After convergence, the flattened population of 150 individuals contains many
+clones.  The top-20 by surrogate fitness were all the same tree, so the
+top-3 by BT were also identical — masking the severity of convergence.
+
+**Fix:** Added repr-based deduplication in `direct_backtrack_selection`
+before evaluation.  A log line reports how many duplicates were removed.
+
+### Also: N_GENERATIONS 100 → 200
+
+Reduced to 100 during actor-critic development; restored to 200 to match the
+Exp 2 run that produced gp_1 = 4.2 mean BT.
+
+---
+
+## Changes made (2026-04-09, round 3)
+
+| Change | Location |
+|---|---|
+| Migration topology: all-to-all → ring (island i → i+1 mod N) | `evolve()` in `gp_engine.py` |
+| `MIGRATION_INTERVAL` 20 → 25 | hyperparameters in `gp_engine.py` |
+| Critic injection fitness: `max(fits)` → `mean(fits)` | `_critic_correction()` |
+| Repr-based dedup in `direct_backtrack_selection` | `direct_backtrack_selection()` |
+| `N_GENERATIONS` 100 → 200 | hyperparameters in `gp_engine.py` |
+
+---
+
+## Experiment 5 — Island model + actor-critic (2026-04-10)
+
+**Hyperparameters:** POP=150, GENS=200, tournament_k=3, N_ISLANDS=3,
+MIGRATION_INTERVAL=25 (ring topology), BT_CORPUS_SIZE=18, BT_TOP_K_PER_ISLAND=3,
+BT_INJECT_N=1, critic injection fitness=`island_mean_fit`.
+
+**Results on 12 held-out graphs:**
+
+| Method | Mean BT | Median BT | Timeouts | ER | planted_partition | regular |
+|---|---|---|---|---|---|---|
+| dsatur | 5.6 | 4 | 0 | 4.0 | 8.5 | 4.2 |
+| gp_1 | 26.2 | 31 | 0 | 40.0 | 34.8 | 4.0 |
+| gp_2 | 26.2 | 31 | 0 | 40.0 | 34.8 | 4.0 |
+| gp_3 | 26.2 | 31 | 0 | 40.0 | 34.8 | 4.0 |
+
+All three GP individuals produce identical BT scores. GP is 5× worse overall,
+10× worse on ER.
+
+### Diagnosis: critic-injected individuals die under tournament selection
+
+`gp_stats.json` reveals the key problem:
+
+- **Gen 25 (first critic step):** `critic_best_bt = 5.87` — nearly matching
+  DSATUR's 5.6! An excellent individual was found.
+- **Gen 200 (final):** `critic_best_bt = 31.4` — massive regression.
+
+The critic found an excellent tree early but **it was eliminated**.  With
+`island_mean_fit ≈ 0.63` assigned to the injected individual vs the island
+best at `≈ 0.77`, tournament selection (k=3) picks the injected individual
+only ~15% of the time.  Within a few generations it is replaced by the
+dominant clone, and by gen 50 the best tree structure is fixed for the rest of
+evolution.
+
+The fix history here has oscillated:
+
+| Attempt | Injection fitness | Outcome |
+|---|---|---|
+| Exp 3 Bug 2 fix | `_penalized_fitness(ind, traces)` | Eliminated quickly (actual fitness lower than dominant tree) |
+| Exp 4 Bug 4 fix | `max(fits)` (island best) | Instant domination → island collapse |
+| Exp 5 (current) | `mean(fits)` | Too weak, eliminated in a few gens |
+
+The Exp 3 failure with `_penalized_fitness` pre-dates the RNG and ring-topology
+fixes.  With both bugs now fixed, the islands are genuinely independent — a
+BT-optimal individual can spread within one island without collapsing the others
+via ring migration.  Trying `_penalized_fitness` again in this corrected setting
+is the natural next step.
+
+---
+
+## Changes made (2026-04-10)
+
+| Change | Motivation |
+|---|---|
+| Critic injection: `island_mean_fit` → `_penalized_fitness(ind, traces)` | Let the BT-optimal individual compete on its actual surrogate merits; ring topology + per-island injection prevents cross-island collapse |
+| `BT_TOP_K_PER_ISLAND` 3 → 5 | Wider candidate pool for the critic; more likely to find a tree with both good surrogate and good BT |
+
+---
+
+## Diagnosis: actor-critic consistently counterproductive (2026-04-10)
+
+The pattern across Exp 3–5 is unambiguous: every experiment with actor-critic
+is worse than Exp 2 without it (4.2 BT).  Three different injection fitness
+schemes (penalized, max, mean, penalized again) all failed.  Root causes:
+
+1. **BT signal on 18 graphs is too noisy** — a 5-graph subsample of ER at the
+   phase transition can swing weighted-mean BT by 10+.  The critic is selecting
+   for lucky instances, not genuinely better trees.
+
+2. **Any injection mechanism causes convergence** — there is no injection fitness
+   that threads the needle between "too strong → instant domination" and "too
+   weak → eliminated before it matters."  This tension is structural: we are
+   injecting an ECLiPSe-evaluated individual into a surrogate-fitness tournament
+   where the scales are incommensurable.
+
+3. **The surrogate fitness plateau is the real problem** — with binary
+   ranking accuracy, the landscape saturates at gen ~30–50 and provides no
+   further gradient.  The actor-critic was an attempt to rescue a stalled
+   surrogate, but it introduces more noise than signal.
+
+Additionally, the `ranking_accuracy` fitness used mean-comparison
+(chosen vs mean of candidates), which loses the pairwise discrimination
+between "ranked 1st" and "ranked 2nd."  Branch points were also weighted
+uniformly, giving trivially-easy 0-backtrack graphs equal weight to
+hard 40-backtrack graphs where heuristic quality actually matters.
+
+---
+
+## Changes made (2026-04-10, round 2)
+
+### Remove actor-critic entirely (`gp_engine.py`)
+
+`_critic_correction`, `_bt_eval_individual`, and all associated hyperparameters
+(`BT_CORPUS_SEED`, `BT_CORPUS_SIZE`, `BT_TOP_K_PER_ISLAND`, `BT_INJECT_N`)
+removed.  `direct_backtrack_selection` at the end of evolution is the correct
+place for BT-based selection: large corpus (24 graphs), no injection, no
+convergence pressure.
+
+### Pairwise ranking fitness (`fitness.py`)
+
+Replaced mean-comparison with fully pairwise comparison for both decision types:
+
+- **Good decision**: for each candidate c, reward `chosen_score > c_score`
+  (not `chosen_score > mean`). Gives N_candidates × signal density.
+- **Bad decision**: for each candidate c, reward `c_score >= chosen_score`
+  (not `mean >= chosen_score`). Symmetric with good direction; baseline ≈ 0.50.
+
+New helper `_accumulate_branch_point(tree, bp, weight, cg, tg, cb, tb)`
+encapsulates both directions, shared by `ranking_accuracy` and
+`per_type_ranking_accuracy` (eliminates the old code duplication).
+
+### Backtrack-weighted branch points (`fitness.py`)
+
+Branch points now carry `weight = max(1.0, n_backtracks)` from their parent
+graph.  A graph with 40 backtracks contributes 40× the signal of a trivially
+easy 0-backtrack graph.  This directly aligns training pressure with the
+objective: the GP should learn hardest from the graphs where heuristic quality
+most affects backtrack count.
+
+### Island restart on convergence (`gp_engine.py`)
+
+When an island's fitness variance drops below `CONVERGENCE_VAR_THRESHOLD=1e-5`
+(and mean fitness > 0.6, confirming actual evolution has occurred), 30% of the
+island is replaced with fresh `ramped_half_and_half` trees.  The elitist at
+index 0 is never replaced.  This directly addresses the all-islands-identical
+failure mode seen in Exp 3–5 without disrupting the ring-migration topology.
+
+### Enlarged direct BT evaluation pool (`gp_engine.py`)
+
+- `TOP_K_DIRECT`: 20 → 50 (more diverse candidates evaluated by ECLiPSe)
+- `direct_backtrack_selection` default `n_graphs`: 12 → 24 (more reliable BT ranking)
+
+---
+
+## Experiment 6 — Pairwise fitness + BT-weighting + convergence restart (2026-04-10)
+
+**Hyperparameters:** POP=150, GENS=200, tournament_k=3, N_ISLANDS=3,
+MIGRATION_INTERVAL=25 (ring topology), CONVERGENCE_VAR_THRESHOLD=1e-5 (30%
+island restart), TOP_K_DIRECT=50, n_graphs_direct=24. No actor-critic.
+
+**Fitness function (v3):** Fully pairwise ranking accuracy with
+backtrack-weighted branch points (`weight = max(1.0, n_backtracks)`) and
+stratified (per-type equal-weight) aggregation.
+
+**Results on 12 held-out graphs (4 ER + 4 regular + 4 planted-partition, n=30):**
+
+| Method | Mean BT | Median BT | Timeouts | ER | planted_partition | regular |
+|---|---|---|---|---|---|---|
+| dsatur | 5.6 | 4 | 0 | 4.0 | 8.5 | 4.2 |
+| first_fail | 5.6 | 4 | 0 | 4.0 | 8.5 | 4.2 |
+| **gp_1** | **6.0** | **4** | **0** | 10.0 | 5.5 | 2.5 |
+| **gp_2** | **6.0** | **4** | **0** | 10.0 | 5.5 | 2.5 |
+| gp_3 | 7.5 | 4 | 0 | 11.5 | 8.5 | 2.5 |
+
+**Massive recovery from Exp 5 (26.2 → 6.0 for gp_1/2, −77%).**
+GP remains 7% above DSATUR on mean BT (6.0 vs 5.6); median equal at 4.
+
+### Per-type breakdown
+
+- **Regular:** gp_1/2 at 2.5 vs DSATUR 4.2 (−40%) — strong win. Per-instance:
+  the hard regular instance dropped 11 → 2; slight cost on the trivial case (0 → 1).
+- **Planted-partition:** gp_1/2 at 5.5 vs DSATUR 8.5 (−35%) — significant win.
+  The hardest planted instance halved (22 → 10) for gp_1/2. gp_3 could not find
+  this improvement and matched DSATUR's 22 on that instance.
+- **ER:** gp_1/2 at 10.0 vs DSATUR 4.0 — the entire regression is **one single
+  outlier** (ER graph 3: 28 BT for gp_1/2, 34 for gp_3, vs DSATUR's 4). The
+  other three ER graphs matched DSATUR exactly (4 BT each). The GP generalises
+  well to most ER instances but fails catastrophically on this hard one.
+
+### Diversity: partial success
+
+gp_1 = gp_2 (two islands converged to the same tree), but gp_3 is distinct — it
+differs on exactly two instances (ER[3]: 34 vs 28; planted[2]: 22 vs 10). Better
+than Exp 5's complete three-way identity. The convergence restart prevented total
+collapse, but `CONVERGENCE_VAR_THRESHOLD=1e-5` does not catch early-stage
+convergence fast enough: islands 0 and 1 locked before the restart fires.
+
+### Comparison with Exp 2 (best prior result: gp_1 = 4.2 BT)
+
+| Metric | Exp 2 | Exp 6 |
+|---|---|---|
+| Mean BT | **4.2** | 6.0 |
+| ER | 7.0 | 10.0 |
+| Planted | **5.5** | **5.5** |
+| Regular | **0.2** | 2.5 |
+
+Planted-partition parity holds, but regular and ER both regressed. Exp 2 ran
+without an island model (single flat population, stratified fitness only). The
+island machinery introduced from Exp 3 onward appears to be the source of the
+remaining gap. The pairwise + BT-weighted fitness is a more correct training
+signal, yet has not surpassed Exp 2 — the fitness changes are necessary but not
+sufficient while island convergence dynamics limit the best-individual quality
+reached before direct BT selection.
+
+### Root cause of residual ER weakness
+
+The ER outlier (graph 3) is a hard phase-transition instance where DSATUR's
+saturation rule picks the globally right vertex by pure greedy reasoning. GP has
+learned a heuristic competitive on 3 of 4 ER instances but makes an
+irrecoverable assignment on this one. Backtrack-weighting gives this instance
+higher training weight, but because GP cannot observe the outcome of a decision
+until after it is made, it commits to a bad ordering in the first few branch
+points with no way to recover. This is not easily fixed by training pressure
+alone; it may require an ensemble of heuristics or a representation with some
+form of lookahead.

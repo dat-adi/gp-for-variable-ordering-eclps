@@ -2,8 +2,9 @@
 gp_engine.py — GP main loop: population initialisation, tournament selection,
                generational loop, ECLiPSe serialisation, held-out evaluation.
 
-After GP terminates the top-3 individuals are serialised as ECLiPSe predicates,
-run on held-out graphs, and compared against DSATUR and first_fail.
+After GP terminates the top-K individuals (by surrogate fitness) are re-ranked
+by actual ECLiPSe backtrack count on a validation corpus, and the top-3 are run
+on held-out graphs and compared against DSATUR and first_fail.
 """
 from __future__ import annotations
 
@@ -42,10 +43,13 @@ PARSIMONY_COEFF = 0.001
 
 # Island model: number of sub-populations and migration interval (in generations)
 N_ISLANDS = 3
-MIGRATION_INTERVAL = 20   # migrate best individual from each island every N gens
+MIGRATION_INTERVAL = 25   # migrate best individual from each island every N gens (ring topology)
 
 # After evolution, re-rank this many top individuals using actual ECLiPSe BT counts
-TOP_K_DIRECT = 20
+TOP_K_DIRECT = 50
+
+# Island restart: if an island's fitness variance drops below this, replace 30% with fresh trees
+CONVERGENCE_VAR_THRESHOLD = 1e-5
 
 ECLIPSE_BIN = "/home/datadi/Code/coursework/declarative_programming/eclipse/bin/x86_64_linux/eclipse"
 SOLVER_TEMPLATE = Path(__file__).parent / "solver_trace.ecl"
@@ -87,7 +91,14 @@ def _evolve_island(
     traces,
     rng: random.Random,
 ) -> tuple[list[Node], list[float]]:
-    """Advance one island by a single generation. Returns (new_island, new_fitnesses)."""
+    """
+    Advance one island by a single generation. Returns (new_island, new_fitnesses).
+
+    Includes convergence detection: if the island's fitness variance drops below
+    CONVERGENCE_VAR_THRESHOLD (and mean fitness is above 0.6, confirming the
+    population has actually evolved), 30% of the island is replaced with fresh
+    random trees to restore diversity.  The elitist at index 0 is never replaced.
+    """
     best_idx = max(range(len(fitnesses)), key=lambda i: fitnesses[i])
     new_island: list[Node] = [island[best_idx].copy()]   # elitism
 
@@ -108,6 +119,20 @@ def _evolve_island(
             new_island.append(erc_mutation(parent, rng))
 
     new_fitnesses = [_penalized_fitness(ind, traces) for ind in new_island]
+
+    # Convergence detection: restart 30% of island when fitness variance collapses.
+    mean_fit = sum(new_fitnesses) / len(new_fitnesses)
+    var_fit = sum((f - mean_fit) ** 2 for f in new_fitnesses) / len(new_fitnesses)
+    if var_fit < CONVERGENCE_VAR_THRESHOLD and mean_fit > 0.6:
+        n_replace = len(new_island) // 3
+        fresh = ramped_half_and_half(n_replace, MAX_DEPTH, rng)
+        # Sort from index 1 upward — index 0 is the elitist, never replaced
+        worst_idxs = sorted(range(1, len(new_fitnesses)), key=lambda i: new_fitnesses[i])[:n_replace]
+        for pos, idx in enumerate(worst_idxs):
+            new_island[idx] = fresh[pos]
+            new_fitnesses[idx] = _penalized_fitness(fresh[pos], traces)
+        print(f"    [restart] var={var_fit:.2e} → replaced {n_replace} individuals")
+
     return new_island, new_fitnesses
 
 
@@ -119,14 +144,21 @@ def evolve(
     Run GP for N_GENERATIONS generations using an island model.
 
     N_ISLANDS sub-populations evolve independently.  Every MIGRATION_INTERVAL
-    generations the best individual from each island is copied into every other
-    island (replacing each island's current worst).
+    generations the best individual from each island is sent to the next island
+    in a ring (island i → island (i+1) mod N) replacing the destination's worst.
+    Ring topology limits spread to one hop per event, preserving diversity.
+
+    Each island has its own independent RNG.  When an island converges (fitness
+    variance < CONVERGENCE_VAR_THRESHOLD), 30% is replaced with fresh random
+    trees to escape the local optimum.
 
     Returns (final_population, final_fitnesses, per_gen_stats).
-    per_gen_stats is a list with one entry per generation (0..N_GENERATIONS),
-    recorded at the START of each generation so progress is visible from gen 0.
+    per_gen_stats has one entry per generation (0..N_GENERATIONS), recorded at
+    the START of each generation so progress is visible from gen 0.
     """
     rng = random.Random(seed)
+    # Each island gets its own independent RNG so evolution is truly parallel.
+    island_rngs = [random.Random(seed + i + 1) for i in range(N_ISLANDS)]
 
     print("  Initialising population via ramped half-and-half...")
     all_inds = ramped_half_and_half(POP_SIZE, MAX_DEPTH, rng)
@@ -183,11 +215,12 @@ def evolve(
 
         for isl_idx in range(N_ISLANDS):
             islands[isl_idx], island_fitnesses[isl_idx] = _evolve_island(
-                islands[isl_idx], island_fitnesses[isl_idx], traces, rng
+                islands[isl_idx], island_fitnesses[isl_idx], traces, island_rngs[isl_idx]
             )
 
-        # Migration: every MIGRATION_INTERVAL gens, best of each island
-        # replaces the worst individual in every other island.
+        # Migration: ring topology — island i sends its best to island (i+1) % N_ISLANDS.
+        # All-to-all migration collapsed all islands to the same tree; ring topology limits
+        # spread to one hop per event, giving other islands time to develop distinct lineages.
         if (gen + 1) % MIGRATION_INTERVAL == 0:
             migrants = []
             for isl_idx in range(N_ISLANDS):
@@ -195,16 +228,14 @@ def evolve(
                 best_idx = max(range(len(fits)), key=lambda i: fits[i])
                 migrants.append((islands[isl_idx][best_idx].copy(), fits[best_idx]))
 
-            for isl_idx in range(N_ISLANDS):
-                for src_idx, (migrant, migrant_fit) in enumerate(migrants):
-                    if src_idx == isl_idx:
-                        continue
-                    fits = island_fitnesses[isl_idx]
-                    worst_idx = min(range(len(fits)), key=lambda i: fits[i])
-                    islands[isl_idx][worst_idx] = migrant.copy()
-                    island_fitnesses[isl_idx][worst_idx] = migrant_fit
+            for src_idx, (migrant, migrant_fit) in enumerate(migrants):
+                dst_idx = (src_idx + 1) % N_ISLANDS
+                fits = island_fitnesses[dst_idx]
+                worst_idx = min(range(len(fits)), key=lambda i: fits[i])
+                islands[dst_idx][worst_idx] = migrant.copy()
+                island_fitnesses[dst_idx][worst_idx] = migrant_fit
 
-    # Final generation stats (gen == N_GENERATIONS)
+    # Final generation stats
     _record_gen(N_GENERATIONS)
 
     # Flatten all islands for return
@@ -220,7 +251,7 @@ def direct_backtrack_selection(
     candidates: list[Node],
     candidate_fits: list[float],
     top_n: int = 3,
-    n_graphs: int = 12,
+    n_graphs: int = 24,
     n_vertices: int = 30,
     base_seed: int = 8888,
 ) -> tuple[list[Node], list[float]]:
@@ -243,8 +274,19 @@ def direct_backtrack_selection(
         f"{graph_types.count('planted_partition')} planted_partition)..."
     )
 
+    # Deduplicate candidates by tree repr so convergence doesn't produce identical top-3.
+    seen_reprs: set[str] = set()
+    unique_candidates: list[tuple[Node, float]] = []
+    for tree, surr_fit in zip(candidates, candidate_fits):
+        r = repr(tree)
+        if r not in seen_reprs:
+            seen_reprs.add(r)
+            unique_candidates.append((tree, surr_fit))
+    if len(unique_candidates) < len(candidates):
+        print(f"  (deduplicated {len(candidates) - len(unique_candidates)} duplicate trees)")
+
     results: list[tuple[float, float, Node]] = []   # (weighted_mean_bt, surr_fit, tree)
-    for rank, (tree, surr_fit) in enumerate(zip(candidates, candidate_fits), 1):
+    for rank, (tree, surr_fit) in enumerate(unique_candidates, 1):
         gp_path = str(DATA_DIR / f"solver_dbt_{rank}.ecl")
         generate_ecl_solver(tree, str(SOLVER_TEMPLATE), gp_path, rank)
         bts = [_run_solver(gp_path, i, g) for i, g in enumerate(val_graphs)]
@@ -260,7 +302,7 @@ def direct_backtrack_selection(
         mean_bt = weighted_sum / weight_sum if weight_sum > 0 else float("inf")
         results.append((mean_bt, surr_fit, tree))
         print(
-            f"    Candidate {rank:2d}/{len(candidates)}: "
+            f"    Candidate {rank:2d}/{len(unique_candidates)}: "
             f"weighted mean BT = {mean_bt:.2f}  (surrogate={surr_fit:.4f})"
         )
 

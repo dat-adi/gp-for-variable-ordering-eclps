@@ -11,18 +11,26 @@ features of every other uncolored candidate at that exact moment.
 Branch points are split by whether DSATUR's choice led to a backtrack within
 the next K events (backtrack_within_k flag):
 
-  Good decision (no backtrack): reward chosen_score > mean(candidate_scores)
-  Bad  decision (backtrack):    reward mean(candidate_scores) >= chosen_score
+  Good decision (no backtrack): for each candidate c, reward chosen_score > c_score.
+  Bad  decision (backtrack):    for each candidate c, reward c_score >= chosen_score.
+
+This fully pairwise formulation provides N_candidates × the signal density of
+the old mean-comparison approach, and avoids mean-outlier distortion (a tree
+that ranks chosen 1st of 8 now scores better than one that ranks chosen 2nd).
+
+Branch points are weighted by the number of backtracks their parent graph
+incurred — harder graphs contribute proportionally more to the fitness signal.
+Graphs with 0 backtracks receive weight 1 (floor).
 
 Accuracy is computed separately on good and bad branch points, then averaged
 equally:
 
-  fitness = 0.5 * accuracy_good + 0.5 * accuracy_bad
+  fitness = 0.5 * acc_good + 0.5 * acc_bad
 
-This balanced formulation ensures that a constant expression (trivially
-satisfies >= on every bad decision via equality) and DSATUR's own expression
-(always scores chosen highest, earning 0 on bad decisions) both land at 0.50.
-GP must score above 0.50 by correctly classifying BOTH types to improve.
+Baseline for degenerate expressions (all scores equal) and for random trees is
+≈ 0.50.  DSATUR's own expression (always scores chosen highest) also lands at
+≈ 0.50 (near-perfect on good decisions, near-zero on bad).  GP must score
+above 0.50 by correctly ranking BOTH directions to improve.
 """
 from __future__ import annotations
 
@@ -31,51 +39,57 @@ from trace_collector import GraphTrace, load_traces
 DEFAULT_TRACES_PATH = "data/traces_n30.json"
 
 
+# ─── Core accumulation helper ─────────────────────────────────────────────────
+
+
+def _accumulate_branch_point(
+    tree, bp, weight: float,
+    cg: float, tg: float, cb: float, tb: float,
+) -> tuple[float, float, float, float]:
+    """
+    Accumulate pairwise ranking scores for a single branch point.
+
+    Good decision: for each candidate c, tg += weight; cg += weight if chosen > c.
+    Bad  decision: for each candidate c, tb += weight; cb += weight if c >= chosen.
+
+    Returns updated (cg, tg, cb, tb).
+    """
+    if not bp.candidates:
+        return cg, tg, cb, tb
+    chosen_score = tree.evaluate([bp.degree, bp.saturation, bp.domain_size])
+    cand_scores = [tree.evaluate(c) for c in bp.candidates]
+    if bp.backtrack_within_k:
+        for cs in cand_scores:
+            tb += weight
+            if cs >= chosen_score:
+                cb += weight
+    else:
+        for cs in cand_scores:
+            tg += weight
+            if chosen_score > cs:
+                cg += weight
+    return cg, tg, cb, tb
+
+
 # ─── Core fitness function ────────────────────────────────────────────────────
-
-
-def _mean(values: list[float]) -> float:
-    return sum(values) / len(values)
 
 
 def ranking_accuracy(tree, traces: list[GraphTrace]) -> float:
     """
     Compute ranking accuracy of tree over the trace corpus.
 
-    At each branch point the chosen vertex's score is compared against the
-    mean score of the actual unchosen candidates (recorded at the same
-    timestep).  The direction of the desired inequality depends on whether
-    DSATUR's choice at that branch point was productive:
-
-      Good decision (backtrack_within_k=False):
-          correct iff chosen_score > mean(candidate_scores)
-      Bad  decision (backtrack_within_k=True):
-          correct iff mean(candidate_scores) >= chosen_score
-
-    Returns a value in [0, 1].  Baseline for degenerate expressions is 0.50.
-    DSATUR's own expression also scores ~0.50 (perfect on good decisions,
-    zero on bad).  GP must do better on both simultaneously to score above 0.50.
+    Uses pairwise comparison (chosen vs each candidate individually) and
+    backtrack-weighted branch points (weight = max(1, n_backtracks)).
+    Returns a value in [0, 1].  Baseline for degenerate and random expressions
+    is ≈ 0.50.
     """
-    correct_good = total_good = 0
-    correct_bad  = total_bad  = 0
-
+    cg = tg = cb = tb = 0.0
     for trace in traces:
+        weight = max(1.0, float(trace.n_backtracks))
         for bp in trace.branch_points:
-            if not bp.candidates:
-                continue   # last vertex colored has no unchosen candidates
-            chosen_score = tree.evaluate([bp.degree, bp.saturation, bp.domain_size])
-            mean_cand = _mean([tree.evaluate(c) for c in bp.candidates])
-            if bp.backtrack_within_k:
-                total_bad += 1
-                if mean_cand >= chosen_score:   # bad decision: a candidate should rank higher
-                    correct_bad += 1
-            else:
-                total_good += 1
-                if chosen_score > mean_cand:    # good decision: chosen was right
-                    correct_good += 1
-
-    acc_good = correct_good / total_good if total_good > 0 else 0.0
-    acc_bad  = correct_bad  / total_bad  if total_bad  > 0 else 0.0
+            cg, tg, cb, tb = _accumulate_branch_point(tree, bp, weight, cg, tg, cb, tb)
+    acc_good = cg / tg if tg > 0 else 0.0
+    acc_bad  = cb / tb if tb > 0 else 0.0
     return 0.5 * acc_good + 0.5 * acc_bad
 
 
@@ -89,25 +103,17 @@ def per_type_ranking_accuracy(tree, traces: list[GraphTrace]) -> dict[str, float
     Returns a dict mapping graph_type -> accuracy in [0, 1].
     """
     from collections import defaultdict
-    buckets: dict[str, tuple[int, int, int, int]] = defaultdict(lambda: (0, 0, 0, 0))
+    # Each bucket: [cg, tg, cb, tb]
+    buckets: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
 
     for trace in traces:
         gtype = trace.graph_type or "unknown"
-        cg, tg, cb, tb = buckets[gtype]
+        weight = max(1.0, float(trace.n_backtracks))
+        b = buckets[gtype]
         for bp in trace.branch_points:
-            if not bp.candidates:
-                continue
-            chosen_score = tree.evaluate([bp.degree, bp.saturation, bp.domain_size])
-            mean_cand = _mean([tree.evaluate(c) for c in bp.candidates])
-            if bp.backtrack_within_k:
-                tb += 1
-                if mean_cand >= chosen_score:
-                    cb += 1
-            else:
-                tg += 1
-                if chosen_score > mean_cand:
-                    cg += 1
-        buckets[gtype] = (cg, tg, cb, tb)
+            b[0], b[1], b[2], b[3] = _accumulate_branch_point(
+                tree, bp, weight, b[0], b[1], b[2], b[3]
+            )
 
     result = {}
     for gtype, (cg, tg, cb, tb) in buckets.items():
