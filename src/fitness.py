@@ -1,5 +1,5 @@
 """
-fitness.py — Ranking accuracy fitness for GP individuals.
+src/fitness.py — Ranking accuracy fitness for GP individuals.
 
 No ECLiPSe calls — pure Python arithmetic over the precomputed trace corpus.
 
@@ -34,9 +34,13 @@ above 0.50 by correctly ranking BOTH directions to improve.
 """
 from __future__ import annotations
 
-from trace_collector import GraphTrace, load_traces
+from src.solver import GraphTrace
 
-DEFAULT_TRACES_PATH = "data/traces_n30.json"
+_DEFAULT_TYPE_WEIGHTS = {
+    "er": 0.40,
+    "planted_partition": 0.40,
+    "regular": 0.20,
+}
 
 
 # ─── Core accumulation helper ─────────────────────────────────────────────────
@@ -103,7 +107,6 @@ def per_type_ranking_accuracy(tree, traces: list[GraphTrace]) -> dict[str, float
     Returns a dict mapping graph_type -> accuracy in [0, 1].
     """
     from collections import defaultdict
-    # Each bucket: [cg, tg, cb, tb]
     buckets: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
 
     for trace in traces:
@@ -123,81 +126,35 @@ def per_type_ranking_accuracy(tree, traces: list[GraphTrace]) -> dict[str, float
     return result
 
 
-def stratified_ranking_accuracy(tree, traces: list[GraphTrace]) -> float:
+def stratified_ranking_accuracy(
+    tree,
+    traces: list[GraphTrace],
+    type_weights: dict[str, float] = None,
+) -> float:
     """
     Type-stratified fitness: compute ranking_accuracy per graph type, then
     compute a weighted average that up-weights harder types.
 
-    Weights: er=0.40, planted_partition=0.40, regular=0.20.
-    Any unknown type shares the remaining weight equally with other unknowns.
+    Default weights: er=0.40, planted_partition=0.40, regular=0.20.
     Falls back to plain equal-weighted average when graph_type is not populated.
     """
-    _TYPE_WEIGHTS = {
-        "er": 0.40,
-        "planted_partition": 0.40,
-        "regular": 0.20,
-    }
+    if type_weights is None:
+        type_weights = _DEFAULT_TYPE_WEIGHTS
 
     per_type = per_type_ranking_accuracy(tree, traces)
     if not per_type:
         return 0.0
 
-    known = {k: v for k, v in per_type.items() if k in _TYPE_WEIGHTS}
-    unknown = {k: v for k, v in per_type.items() if k not in _TYPE_WEIGHTS}
+    known = {k: v for k, v in per_type.items() if k in type_weights}
+    unknown = {k: v for k, v in per_type.items() if k not in type_weights}
 
     if not known:
-        # All types unknown — fall back to equal weighting
         return sum(per_type.values()) / len(per_type)
 
-    assigned_weight = sum(_TYPE_WEIGHTS[k] for k in known)
+    assigned_weight = sum(type_weights[k] for k in known)
     remaining = 1.0 - assigned_weight
     unknown_weight_each = remaining / len(unknown) if unknown else 0.0
 
-    total = sum(_TYPE_WEIGHTS[k] * v for k, v in known.items())
+    total = sum(type_weights[k] * v for k, v in known.items())
     total += sum(unknown_weight_each * v for v in unknown.values())
     return total
-
-
-# ─── Corpus loader ────────────────────────────────────────────────────────────
-
-
-def load_fitness_corpus(
-    traces_path: str = DEFAULT_TRACES_PATH,
-    corpus_path: str = "data/train_n30.json",
-) -> list[GraphTrace]:
-    """
-    Load traces and backfill graph_type from the corpus file when missing
-    (supports trace files collected before graph_type was added to GraphTrace).
-    """
-    import json
-    from pathlib import Path
-
-    traces = load_traces(traces_path)
-
-    if any(t.graph_type is None for t in traces):
-        cp = Path(corpus_path)
-        if cp.exists():
-            with open(cp) as f:
-                corpus = json.load(f)
-            for t in traces:
-                if t.graph_type is None and t.graph_id < len(corpus):
-                    t.graph_type = corpus[t.graph_id].get("graph_type")
-
-    return traces
-
-
-# ─── Smoke test ───────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    from gp_tree import Node, random_tree
-    import random
-
-    traces = load_fitness_corpus()
-    total_bps = sum(len(t.branch_points) for t in traces)
-    print(f"Corpus: {len(traces)} graphs, {total_bps} branch points")
-
-    rng = random.Random(0)
-    for i in range(5):
-        tree = random_tree(rng=rng)
-        fit = ranking_accuracy(tree, traces)
-        print(f"  random tree {i}: fitness={fit:.4f}  repr={tree!r}")

@@ -1,0 +1,52 @@
+evolution:
+  pop_size: 150
+  n_generations: 200
+  tournament_k: 3
+  p_crossover: 0.70
+  p_subtree_mut: 0.20
+  parsimony_coeff: 0.001
+  n_islands: 3
+  migration_interval: 25
+  top_k_direct: 50
+  convergence_var_threshold: 1.0e-5
+  seed: 42
+
+tree:
+  max_depth: 4
+  max_tree_depth: 8
+  erc_low: -5.0
+  erc_high: 5.0
+  erc_mutation_std: 0.5
+
+fitness:
+  backtrack_lookahead_k: 5
+  type_weights:
+    er: 0.40
+    planted_partition: 0.40
+    regular: 0.20
+
+graph:
+  phase_transition_ratio: 2.35
+  regular_degree: 4
+  regular_max_attempts: 2000
+
+corpus:
+  n_vertices: 30
+  n_graphs: 50
+  seed: 42
+
+evaluation:
+  # Disjoint seeds: train=42, val=8888, holdout=9999, critic (removed)=7777
+  val_n_graphs: 24
+  val_seed: 8888
+  holdout_n_graphs: 60    # 20 per type — large enough for statistical claims
+  holdout_seed: 9999
+
+paths:
+  eclipse_bin: "/home/datadi/Code/coursework/declarative_programming/eclipse/bin/x86_64_linux/eclipse"
+  solver_template: "solver_trace.ecl"
+  corpus_dir: "data/corpus"
+  holdout_dir: "data/holdout"
+  experiments_dir: "experiments"
+  models_dir: "models"
+  scratch_dir: "data/scratch"  # transient ECLiPSe solver files

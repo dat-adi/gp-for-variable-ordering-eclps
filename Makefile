@@ -1,27 +1,47 @@
 PYTHON   := python3
-DATA_DIR := data
+CORPUS   := data/corpus/train_n30.json
+TRACES   := data/corpus/traces_n30.json
+HOLDOUT  := data/holdout/n30.json
+CONFIG   := config.yaml
 
-CORPUS   := $(DATA_DIR)/train_n30.json
-TRACES   := $(DATA_DIR)/traces_n30.json
-STATS    := $(DATA_DIR)/gp_stats.json
-RESULTS  := $(DATA_DIR)/holdout_comparison.json
+.PHONY: all corpus holdout train eval clean migrate clean-models
 
-.PHONY: all clean
+# ── Default: full pipeline ────────────────────────────────────────────────────
+all: corpus holdout train eval
 
-all: $(RESULTS)
+# ── Stage 1: generate training corpus + collect DSATUR traces ────────────────
+$(TRACES): collect_traces.py solver_trace.ecl src/graph_gen.py src/solver.py $(CONFIG)
+	$(PYTHON) collect_traces.py
 
-# ── Stage 1: generate corpus + collect DSATUR traces ─────────────────────────
-$(TRACES): trace_collector.py solver_trace.ecl graph_gen.py
-	$(PYTHON) trace_collector.py
-
-# train_n30.json is a side-effect of the same script
 $(CORPUS): $(TRACES)
 
-# ── Stage 2: run GP and evaluate on held-out graphs ──────────────────────────
-$(RESULTS): gp_engine.py fitness.py gp_tree.py $(TRACES)
-	$(PYTHON) gp_engine.py
+corpus: $(TRACES)
+
+# ── Stage 2: pre-generate holdout benchmark (run once, reused by evaluate.py) ─
+$(HOLDOUT): $(CONFIG) src/graph_gen.py
+	$(PYTHON) gen_holdout.py
+
+holdout: $(HOLDOUT)
+
+# ── Stage 3: run GP training → saves models/ + experiments/ ──────────────────
+train: $(TRACES) $(CONFIG) train.py
+	$(PYTHON) train.py --config $(CONFIG)
+
+# ── Evaluate latest model(s) on the holdout benchmark ────────────────────────
+eval: $(HOLDOUT)
+	$(PYTHON) evaluate.py $$(ls -t models/*.json 2>/dev/null | head -3 | tr '\n' ' ')
+
+# ── Migrate old data layout to new corpus/ subdirectory ──────────────────────
+migrate:
+	@mkdir -p data/corpus
+	@[ -f data/train_n30.json ] && mv data/train_n30.json data/corpus/train_n30.json && echo "Moved train_n30.json" || true
+	@[ -f data/traces_n30.json ] && mv data/traces_n30.json data/corpus/traces_n30.json && echo "Moved traces_n30.json" || true
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 clean:
-	rm -f $(CORPUS) $(TRACES) $(STATS) $(RESULTS) \
-	      $(DATA_DIR)/solver_gp_*.ecl $(DATA_DIR)/solver_ff.ecl
+	rm -f $(CORPUS) $(TRACES)
+	rm -rf data/scratch/
+	rm -rf data/holdout/
+
+clean-models:
+	rm -rf models/ experiments/
