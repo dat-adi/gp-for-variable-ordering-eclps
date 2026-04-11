@@ -1716,3 +1716,264 @@ This trade-off is stable across holdout seeds and graph sizes, making it a
 reliable characterisation rather than an artefact.  Both are legitimate
 depending on the application: α=0.5 for a "first, do no harm" deployment;
 α=1.0 when reducing worst-case search time on hard instances is the priority.
+
+---
+
+## Changes made (2026-04-11) — comparison heuristics
+
+Three new heuristics added to broaden the evaluation beyond DSATUR and
+first_fail.
+
+| Heuristic | Description | Reference |
+|---|---|---|
+| **LDO** | Largest Degree Ordering: score = static degree only | Welsh & Powell (1967) |
+| **IDO** | Incidence Degree Ordering: score = colored_neighbors × 1000 + deg | Brelaz (1979) precursor |
+| **Residual DSATUR** | DSATUR with residual degree (degree in uncolored subgraph) as tie-breaker | addresses open challenge |
+
+**LDO** is the historical baseline DSATUR was designed to beat on random
+graphs.  On regular graphs it is uninformative (all degrees equal); on ER
+graphs it provides a pure degree-first ordering with no saturation signal.
+Implemented as `Node(op="deg")` in `make_linear_baseline.py` — runs via the
+existing `run_tree` path.
+
+**IDO** counts all colored neighbors, not just those with distinct colors.
+This is the simpler precursor to DSATUR's saturation measure and isolates
+whether "adjacency to colored vertices" (regardless of color variety) is
+what drives the improvement, or whether the distinctness of colors matters.
+
+**Residual DSATUR** replaces static degree with the number of neighbors still
+uncolored at the current branch point.  As coloring proceeds, high-degree
+vertices that have been colored are removed from the count, giving a more
+accurate picture of remaining search difficulty.  This directly tests whether
+the static-degree approximation in standard DSATUR (and in our `sat + α·deg`
+heuristic) is leaving performance on the table.
+
+| File | Change |
+|---|---|
+| `src/gp_tree.py` | Added `_IDO_BLOCK`, `_RES_DSATUR_BLOCK`, `generate_ido_solver()`, `generate_residual_dsatur_solver()` |
+| `src/solver.py` | Added `run_ido()`, `run_residual_dsatur()`; updated imports |
+| `evaluate.py` | Added IDO and residual DSATUR to baselines dict |
+| `make_linear_baseline.py` | Added `ldo` to reference baselines |
+
+---
+
+## Experiment 18 — Comparison heuristics evaluation (2026-04-11)
+
+LDO, IDO, and residual DSATUR evaluated alongside DSATUR, first_fail,
+sat_deg_a0.50, and sat_deg_a1.00 on the 60-graph holdout at n=30, n=50,
+and n=100.
+
+```bash
+python make_linear_baseline.py   # regenerate ldo model JSON
+python evaluate.py models/ldo.json models/sat_deg_a0.50.json models/sat_deg_a1.00.json
+python evaluate.py --n-vertices 50  models/ldo.json models/sat_deg_a0.50.json models/sat_deg_a1.00.json
+python evaluate.py --n-vertices 100 models/ldo.json models/sat_deg_a0.50.json models/sat_deg_a1.00.json
+```
+
+**n=30 results:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| first_fail | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| **ido** | **5.5** | 4 | 6 | 16 | 0 | 10.0 | 85.0 | 5.0 | **0.940** | 7.5 | 5.3 | **3.6** |
+| res_dsatur | 7.2 | 4 | 4 | 16 | 0 | 3.3 | 96.7 | 0.0 | 0.991 | 8.4 | 5.3 | 7.8 |
+| ldo_r1 | **5.1** | 4 | 7 | 13 | 0 | 18.3 | 51.7 | 30.0 | 1.067 | 7.3 | 5.0 | **3.0** |
+| sat_deg_a0.50_r1 | 7.2 | 4 | 7 | 14 | 0 | 8.3 | 86.7 | 5.0 | 0.995 | 6.8 | 4.9 | 10.0 |
+| sat_deg_a1.00_r1 | 7.0 | 4 | 7 | 13 | 0 | 8.3 | 80.0 | 11.7 | 1.032 | 6.5 | 4.6 | 10.0 |
+
+### Finding 1: IDO outperforms everything at n=30 — including our best result
+
+IDO achieves ratio **0.940** and mean BT **5.5**, better than DSATUR (7.9),
+both α variants (7.0–7.2), and the best single-seed GP result (exp_003_r1 at
+6.8, ratio 0.983).  It does this with only 5.0% lose rate — comparable to
+α=0.5.  The improvement comes entirely from **regular graphs: 3.6 vs
+DSATUR's 10.0 (−64%)**.  ER and planted-partition are unchanged.
+
+### Finding 2: why IDO dominates on regular graphs
+
+On 4-regular graphs every vertex has the same static degree.  DSATUR's
+tie-breaking rule (max static degree) is therefore uninformative — it
+effectively picks vertices by vertex ID or list order.  IDO's primary signal
+is `colored_neighbors_count`, which varies dynamically as vertices are
+assigned even when degree is uniform.  IDO has a meaningful dynamic signal
+where DSATUR has noise.
+
+This is a structural insight: any heuristic that uses a dynamic secondary
+signal on regular graphs will beat DSATUR's static-degree tie-breaker.
+
+### Finding 3: LDO — best mean BT, worst reliability
+
+LDO mean BT 5.1 is the lowest of all methods, driven by enormous wins on
+regular (3.0 vs 10.0) and modest wins on ER and planted.  But 30.0% lose
+rate makes it unreliable — it loses on nearly 1 in 3 graphs.  The mean BT
+improvement is a large-wins artefact, not consistent improvement.  The ratio
+(1.067) correctly reflects this: per instance it is on average worse than DSATUR.
+
+On regular graphs, all static degrees equal 4, so LDO's score is constant and
+vertex selection is effectively arbitrary.  This "random-on-regular" behaviour
+accidentally benefits some instances (good vertex orderings by chance) and
+hurts others.
+
+### Finding 4: residual DSATUR has 0% lose rate but limited upside
+
+Switching DSATUR's tie-breaker from static to residual degree improves
+regular (7.8 vs 10.0) with no losses anywhere (ratio 0.991, 0.0% lose).
+ER and planted are unchanged — residual degree provides no additional signal
+on random and planted graphs at n=30.  This is consistent with the expectation
+that residual degree matters most in dense or structured graphs where early
+assignments rapidly change neighbourhood structure.
+
+### Finding 5: our sat+α·deg approach is not the best — but it is the most stable on ER
+
+On ER specifically: α=0.5 achieves 6.8, α=1.0 achieves 6.5 vs DSATUR 8.4.
+IDO achieves 7.5 on ER (worse than our approach), LDO achieves 7.3.
+Our heuristic outperforms all new baselines specifically on ER — the graph
+type where DSATUR is hardest to beat.
+
+**The picture is now per-type:**
+
+| Heuristic | Wins on | Loses on |
+|---|---|---|
+| IDO | regular (−64%) | — |
+| LDO | regular (−70%), modest ER/planted | 30% lose rate everywhere |
+| res_dsatur | regular (−22%) | — |
+| sat + α·deg | ER (−20–23%) | regular (unchanged) |
+| DSATUR | planted (5.3) | regular compared to IDO |
+
+### Finding 6: implied hybrid
+
+IDO wins on regular because `colored_neighbors_count` is a better tie-breaker
+than static degree.  Our approach wins on ER because `sat + α·deg` adds
+useful degree weighting.  A natural synthesis: **DSATUR primary signal (sat)
++ IDO tie-breaking (colored_neighbors_count)**:
+
+```
+Score = Sat * 1000 + ColoredCount
+```
+
+This heuristic should inherit IDO's regular-graph advantage while keeping
+DSATUR's ER performance.  Implemented as `hybrid_dsatur` — see changes below.
+
+---
+
+## Changes made (2026-04-11) — hybrid DSATUR+IDO
+
+| File | Change |
+|---|---|
+| `src/gp_tree.py` | Added `_HYBRID_DSATUR_BLOCK` and `generate_hybrid_dsatur_solver()`: Score = `Sat * 1000000 + ColoredCount * 1000 + Deg` (three-level tie-breaking: sat → colored-neighbors → static degree) |
+| `src/solver.py` | Added `run_hybrid_dsatur()`; updated imports |
+| `evaluate.py` | Added `hybrid_dsatur` to baselines |
+
+The score uses a three-level priority: saturation first (multiplied by 1,000,000),
+colored-neighbors count second (multiplied by 1,000), static degree last.
+This ensures saturation always dominates, colored-neighbors only determines
+ties within the same saturation level, and static degree is a final tiebreaker.
+
+Results pending (Exp 19).
+
+---
+
+## Changes made (2026-04-11) — RLF, EO, DBLAC
+
+Three algorithms added. RLF and DBLAC appear in **two** evaluation modes:
+as static vertex orderings fed into the ECLiPSe CP solver (BT comparison),
+and as standalone greedy algorithms (success-rate comparison).  EO only
+appears in standalone mode — it is a metaheuristic with a different metric.
+
+| Algorithm | Class | Reference | CP mode | Standalone mode |
+|---|---|---|---|---|
+| RLF | Constructive greedy (color-class) | Leighton (1979) | static ordering → BT count | success rate |
+| DBLAC | Constructive greedy (vertex-wise) | 2025 | static ordering → BT count | success rate |
+| EO | Local search metaheuristic | Boettcher & Percus (2001) | — incompatible — | success rate + iterations |
+
+**Why two modes for RLF/DBLAC:**  The greedy algorithms are *incomplete* —
+they may fail to 3-color a graph within 3 colors.  Using their ordering as a
+static pre-ordering in the CP solver makes them complete (CP backtracks
+when the ordering leads to a dead end) and produces directly comparable BT
+counts.  The standalone mode answers a separate question: how often does the
+greedy algorithm alone succeed?
+
+**Why EO is standalone only:**  EO operates by iterative local reassignment
+of the "worst" vertex.  It has no notion of a variable ordering and produces
+"iterations to valid coloring" — a different unit from BT counts.  Including
+it in the BT table would be misleading.
+
+| File | Change |
+|---|---|
+| `src/greedy_heuristics.py` | New: `rlf_coloring`, `rlf_vertex_order`, `dblac_coloring`, `dblac_vertex_order`, `eo_coloring` |
+| `src/gp_tree.py` | Added `generate_static_order_solver(vertex_order, ...)` |
+| `src/solver.py` | Added `run_rlf_static`, `run_dblac_static`, `run_eo_standalone`; updated imports |
+| `evaluate.py` | Added `rlf_static` and `dblac_static` to baselines; updated imports |
+| `eval_standalone.py` | New: standalone success-rate evaluation for RLF, DBLAC, EO |
+
+---
+
+## Experiment 19 — Full heuristic comparison (n=30, 2026-04-11)
+
+All heuristics — including RLF static, DBLAC static, and hybrid_dsatur — evaluated
+on the 60-graph n=30 holdout in a single run.
+
+**Results:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| first_fail | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| **ido** | **5.5** | **4** | **6** | **16** | **0** | **10.0** | **85.0** | **5.0** | **0.940** | 7.5 | 5.3 | **3.6** |
+| res_dsatur | 7.2 | 4 | 4 | 16 | 0 | 3.3 | 96.7 | 0.0 | 0.991 | 8.4 | 5.3 | 7.8 |
+| hybrid_dsatur | 6.0 | 4 | 7 | 18 | 0 | 8.3 | 86.7 | 5.0 | 0.957 | 8.1 | 5.3 | 4.7 |
+| rlf_static | 19.9 | 28 | 31 | 37 | 0 | 13.3 | 15.0 | 71.7 | 4.712 | 29.5 | 25.5 | 4.7 |
+| dblac_static | 4.6 | 4 | 7 | 10 | 0 | 20.0 | 51.7 | 28.3 | 1.041 | 7.0 | 5.2 | 1.6 |
+| ldo_r1 | 5.1 | 4 | 7 | 13 | 0 | 18.3 | 51.7 | 30.0 | 1.067 | 7.3 | 5.0 | 3.0 |
+| sat_deg_a0.50_r1 | 7.2 | 4 | 7 | 14 | 0 | 8.3 | 86.7 | 5.0 | 0.995 | **6.8** | 4.9 | 10.0 |
+| sat_deg_a1.00_r1 | 7.0 | 4 | 7 | 13 | 0 | 8.3 | 80.0 | 11.7 | 1.032 | **6.5** | **4.6** | 10.0 |
+
+### Reliability summary
+
+| Method | Ratio | Lose% | ER | regular | Verdict |
+|---|---|---|---|---|---|
+| IDO | **0.940** | 5.0 | 7.5 | **3.6** | Best reliable |
+| hybrid_dsatur | 0.957 | 5.0 | 8.1 | 4.7 | Worse than IDO on both dimensions |
+| res_dsatur | 0.991 | **0.0** | 8.4 | 7.8 | Safe, modest |
+| sat_deg_a0.50 | 0.995 | 5.0 | **6.8** | 10.0 | Best on ER, useless on regular |
+| dblac_static | 1.041 | 28.3 | 7.0 | **1.6** | Best mean BT, unreliable |
+| ldo_r1 | 1.067 | 30.0 | 7.3 | 3.0 | Same pattern as DBLAC |
+| rlf_static | 4.712 | 71.7 | 29.5 | 4.7 | Catastrophic |
+
+### Finding 1: RLF as a CP ordering is catastrophically bad
+
+`rlf_static` achieves ratio 4.712 and 71.7% lose rate — the worst result in the
+entire evaluation. RLF builds complete color classes sequentially (all color-1
+vertices, then color-2, then color-3). For CP this is the worst possible ordering:
+the solver commits to an entire color class before discovering constraint violations,
+creating massive backtracking.  This is a direct demonstration that greedy
+construction order ≠ good CP search order.
+
+### Finding 2: hybrid_dsatur is strictly dominated by IDO
+
+hybrid_dsatur (ratio 0.957, ER 8.1, regular 4.7) is worse than IDO (0.940, ER 7.5,
+regular 3.6) on every per-type dimension with the same lose rate. The reason: the
+scoring formula `Sat × 1M + ColoredCount × 1K + Deg` demotes `ColoredCount` to a
+secondary signal. IDO uses `ColoredCount` as its primary. On regular graphs, domain
+reduction comes from the *number* of colored neighbors, not their color diversity —
+a vertex with 3 neighbors all the same color (sat=1) is more constrained than one
+with 1 uniquely-colored neighbor (sat=1 also). IDO captures this distinction; hybrid
+and standard DSATUR don't, because sat is identical in both cases.
+
+### Finding 3: DBLAC and LDO — same high-variance pattern
+
+DBLAC (mean BT 4.6, regular 1.6) and LDO (5.1, regular 3.0) achieve the lowest
+absolute mean BTs but 28–30% lose rates. These are aggressive degree-first orderings
+that win big on regular (degree is uniform so ordering is effectively stochastic —
+lucky draws dominate) and lose on structured graphs. Ratio > 1 for both confirms
+per-instance they are on average worse than DSATUR.
+
+### Finding 4: IDO and sat+α·deg are exactly orthogonal
+
+IDO wins on regular (3.6 vs 10.0) but is mediocre on ER (7.5 vs 8.4 DSATUR, barely
+better). sat+α·deg wins on ER (6.5–6.8) but is useless on regular (10.0, same as
+DSATUR). Neither helps the other's weakness. This complementarity is now confirmed
+across experiments.
+
+Results at n=50 and n=100 pending (Exp 20).

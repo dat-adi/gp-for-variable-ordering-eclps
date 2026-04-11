@@ -32,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from src.config import Config
 from src.graph_gen import gen_mixed_corpus, save_corpus, load_corpus
 from src.gp_tree import Node
-from src.solver import run_tree, run_dsatur, run_first_fail
+from src.solver import (run_tree, run_dsatur, run_first_fail, run_ido, run_residual_dsatur,
+                        run_hybrid_dsatur, run_rlf_static, run_dblac_static)
 
 
 # ─── Statistics helpers ───────────────────────────────────────────────────────
@@ -229,8 +230,26 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
     dsatur_bts = run_dsatur(holdout, pc.eclipse_bin, pc.solver_template)
     print("  first_fail...")
     ff_bts = run_first_fail(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  IDO...")
+    ido_bts = run_ido(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  residual_dsatur...")
+    res_dsatur_bts = run_residual_dsatur(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  hybrid_dsatur...")
+    hybrid_bts = run_hybrid_dsatur(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  rlf_static...")
+    rlf_bts = run_rlf_static(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  dblac_static...")
+    dblac_bts = run_dblac_static(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
 
-    baselines = {"dsatur": dsatur_bts, "first_fail": ff_bts}
+    baselines = {
+        "dsatur": dsatur_bts,
+        "first_fail": ff_bts,
+        "ido": ido_bts,
+        "res_dsatur": res_dsatur_bts,
+        "hybrid_dsatur": hybrid_bts,
+        "rlf_static": rlf_bts,
+        "dblac_static": dblac_bts,
+    }
 
     # ── GP models ─────────────────────────────────────────────────────────────
     results: dict[str, list[int]] = {}

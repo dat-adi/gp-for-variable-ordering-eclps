@@ -409,6 +409,76 @@ ff_vertex_score(AdjList, ColorVarStructs, V, Score) :-
 """
 
 
+_IDO_BLOCK = """\
+
+% ─── IDO (Incidence Degree Ordering) selection ───────────────────────────────
+% Select vertex with the most already-colored neighbors; break ties by degree.
+% Simpler than DSATUR: counts colored neighbors (not distinct colors used).
+% Reference: Brelaz (1979); IDO is the precursor saturation is derived from.
+
+ido_select(Uncolored, AdjList, _AssignedColors, _ColorVarStructs, BestVertex) :-
+    maplist(ido_vertex_score(AdjList, Uncolored), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+ido_vertex_score(AdjList, Uncolored, V, Score) :-
+    member(adj(V, Nbrs), AdjList),
+    length(Nbrs, Deg),
+    include(ido_is_uncolored(Uncolored), Nbrs, UncoloredNbrs),
+    length(UncoloredNbrs, UncoloredCount),
+    ColoredCount is Deg - UncoloredCount,
+    Score is ColoredCount * 1000 + Deg.
+
+ido_is_uncolored(Uncolored, X) :- member(X, Uncolored).
+"""
+
+_HYBRID_DSATUR_BLOCK = """\
+
+% ─── Hybrid DSATUR+IDO selection ─────────────────────────────────────────────
+% DSATUR primary signal (max saturation) + IDO tie-breaking (max colored neighbors).
+% On regular graphs, saturation ties are broken by colored_neighbors_count rather
+% than static degree — the key weakness of standard DSATUR on regular graphs.
+
+hybrid_select(Uncolored, AdjList, AssignedColors, _ColorVarStructs, BestVertex) :-
+    maplist(hybrid_score(AdjList, AssignedColors, Uncolored), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+hybrid_score(AdjList, AssignedColors, Uncolored, V, Score) :-
+    saturation(V, AdjList, AssignedColors, Sat),
+    member(adj(V, Nbrs), AdjList),
+    length(Nbrs, Deg),
+    include(hybrid_is_uncolored(Uncolored), Nbrs, UncoloredNbrs),
+    length(UncoloredNbrs, UncoloredCount),
+    ColoredCount is Deg - UncoloredCount,
+    Score is Sat * 1000000 + ColoredCount * 1000 + Deg.
+
+hybrid_is_uncolored(Uncolored, X) :- member(X, Uncolored).
+"""
+
+_RES_DSATUR_BLOCK = """\
+
+% ─── Residual DSATUR selection ───────────────────────────────────────────────
+% DSATUR with residual degree (degree in the subgraph induced by remaining
+% uncolored vertices) as tie-breaker, instead of static degree.
+% Addresses the static-vs-residual degree approximation in standard DSATUR.
+
+res_dsatur_select(Uncolored, AdjList, AssignedColors, _ColorVarStructs, BestVertex) :-
+    maplist(res_dsatur_score(AdjList, AssignedColors, Uncolored), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+res_dsatur_score(AdjList, AssignedColors, Uncolored, V, Score) :-
+    saturation(V, AdjList, AssignedColors, Sat),
+    member(adj(V, Nbrs), AdjList),
+    include(res_is_uncolored(Uncolored), Nbrs, UncoloredNbrs),
+    length(UncoloredNbrs, ResDeg),
+    Score is Sat * 1000 + ResDeg.
+
+res_is_uncolored(Uncolored, X) :- member(X, Uncolored).
+"""
+
+
 def generate_ff_solver(template_path: str, output_path: str):
     """Write a first_fail variant of the solver (non-tracing)."""
     with open(template_path) as f:
@@ -459,3 +529,88 @@ def generate_ff_trace_solver(template_path: str, output_path: str):
     with open(output_path, "w") as f:
         f.write(patched)
         f.write(_FF_TRACE_BLOCK)
+
+
+def generate_static_order_solver(vertex_order: list[int], template_path: str, output_path: str):
+    """
+    Write a solver that uses a fixed pre-computed vertex ordering.
+    vertex_order: 1-indexed vertex IDs in the desired selection sequence.
+    The solver picks the first vertex in the order list that is still uncolored.
+    """
+    order_str = "[" + ", ".join(str(v) for v in vertex_order) + "]"
+    block = f"""
+% ─── Static ordering selection ───────────────────────────────────────────────
+% Pre-computed vertex order (e.g. from RLF or DBLAC).
+static_order_select(Uncolored, _, _, _, BestVertex) :-
+    member(BestVertex, {order_str}),
+    member(BestVertex, Uncolored),
+    !.
+"""
+    with open(template_path) as f:
+        source = f.read()
+
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "static_order_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(block)
+
+
+def generate_hybrid_dsatur_solver(template_path: str, output_path: str):
+    """Write a hybrid DSATUR+IDO solver: sat primary, colored-neighbors tie-break."""
+    with open(template_path) as f:
+        source = f.read()
+
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "hybrid_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(_HYBRID_DSATUR_BLOCK)
+
+
+def generate_ido_solver(template_path: str, output_path: str):
+    """Write an IDO (Incidence Degree Ordering) variant of the solver."""
+    with open(template_path) as f:
+        source = f.read()
+
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "ido_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(_IDO_BLOCK)
+
+
+def generate_residual_dsatur_solver(template_path: str, output_path: str):
+    """Write a residual-degree DSATUR variant of the solver."""
+    with open(template_path) as f:
+        source = f.read()
+
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "res_dsatur_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(_RES_DSATUR_BLOCK)

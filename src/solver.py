@@ -50,7 +50,10 @@ from pathlib import Path
 from typing import Optional
 
 from src.graph_gen import graph_to_eclipse_terms
-from src.gp_tree import Node, generate_ecl_solver, generate_ff_solver, generate_ff_trace_solver
+from src.gp_tree import (Node, generate_ecl_solver, generate_ff_solver, generate_ff_trace_solver,
+                         generate_ido_solver, generate_residual_dsatur_solver,
+                         generate_hybrid_dsatur_solver, generate_static_order_solver)
+from src.greedy_heuristics import rlf_vertex_order, dblac_vertex_order, eo_coloring
 
 
 # ─── Data structures ──────────────────────────────────────────────────────────
@@ -421,6 +424,111 @@ def run_first_fail(
     ff_path = str(Path(scratch_dir) / "solver_ff.ecl")
     generate_ff_solver(template_path, ff_path)
     return [_run_solver(ff_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
+
+
+def run_ido(
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """Run IDO (Incidence Degree Ordering) heuristic on each graph."""
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    ido_path = str(Path(scratch_dir) / "solver_ido.ecl")
+    generate_ido_solver(template_path, ido_path)
+    return [_run_solver(ido_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
+
+
+def run_rlf_static(
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """
+    Run CP solver with a RLF-derived static vertex ordering on each graph.
+    Generates a per-graph solver file since the ordering is graph-specific.
+    """
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    results = []
+    for i, graph in enumerate(graphs):
+        order = rlf_vertex_order(graph)
+        solver_path = str(Path(scratch_dir) / f"solver_rlf_{i}.ecl")
+        generate_static_order_solver(order, template_path, solver_path)
+        results.append(_run_solver(solver_path, i, graph, eclipse_bin, timeout))
+    return results
+
+
+def run_dblac_static(
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """
+    Run CP solver with a DBLAC-derived static vertex ordering on each graph.
+    """
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    results = []
+    for i, graph in enumerate(graphs):
+        order = dblac_vertex_order(graph)
+        solver_path = str(Path(scratch_dir) / f"solver_dblac_{i}.ecl")
+        generate_static_order_solver(order, template_path, solver_path)
+        results.append(_run_solver(solver_path, i, graph, eclipse_bin, timeout))
+    return results
+
+
+def run_eo_standalone(
+    graphs: list[dict],
+    max_iterations: int = 10_000,
+    tau: float = 1.3,
+    seed: int = 42,
+) -> list[dict]:
+    """
+    Run EO standalone (no ECLiPSe) on each graph.
+    Returns list of dicts: {"success": bool, "iterations": int, "graph_type": str}.
+    """
+    results = []
+    for graph in graphs:
+        coloring, iters = eo_coloring(graph, max_iterations=max_iterations,
+                                      tau=tau, seed=seed)
+        results.append({
+            "success": coloring is not None,
+            "iterations": iters,
+            "graph_type": graph.get("graph_type", "unknown"),
+        })
+    return results
+
+
+def run_hybrid_dsatur(
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """Run hybrid DSATUR+IDO (sat primary, colored-neighbors tie-break)."""
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    hybrid_path = str(Path(scratch_dir) / "solver_hybrid.ecl")
+    generate_hybrid_dsatur_solver(template_path, hybrid_path)
+    return [_run_solver(hybrid_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
+
+
+def run_residual_dsatur(
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """Run residual-degree DSATUR on each graph. Returns BT count per graph."""
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    res_path = str(Path(scratch_dir) / "solver_res_dsatur.ecl")
+    generate_residual_dsatur_solver(template_path, res_path)
+    return [_run_solver(res_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
 
 
 # ─── Serialization ────────────────────────────────────────────────────────────

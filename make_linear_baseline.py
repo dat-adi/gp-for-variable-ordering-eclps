@@ -66,6 +66,10 @@ def _sat_plus_alpha_deg(alpha: float) -> Node:
 # ── Reference baselines ───────────────────────────────────────────────────────
 
 references = {
+    # Largest Degree Ordering (Welsh & Powell 1967): score = static degree only.
+    # Historical baseline DSATUR was designed to beat on random graphs.
+    "ldo": Node(op="deg"),
+
     "linear_baseline": Node(
         op="add",
         children=[
