@@ -1437,3 +1437,165 @@ the primitive was removed rather than kept as dead weight.  The α grid
 directly tests whether there is a fixed α that beats DSATUR across all scales,
 or whether the optimal α is scale-dependent (supporting the instance-adaptation
 framing).
+
+---
+
+## Experiment 15 — α grid at n=30 (2026-04-11)
+
+`sat + α·deg` evaluated on the 60-graph n=30 holdout for
+α ∈ {0.01, 0.05, 0.10, 0.50, 1.00, 2.00, 5.00, 10.00, 20.00, 50.00}.
+
+**Results:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| sat_deg_a0.01 | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| sat_deg_a0.05 | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| sat_deg_a0.10 | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| **sat_deg_a0.50** | **7.2** | 4 | 7 | 14 | 0 | 8.3 | 86.7 | 5.0 | **0.995** | 6.8 | 4.9 | 10.0 |
+| sat_deg_a1.00 | 7.0 | 4 | 7 | 13 | 0 | 8.3 | 80.0 | 11.7 | 1.032 | 6.5 | 4.6 | 10.0 |
+| sat_deg_a2.00 | 7.2 | 4 | 7 | 13 | 0 | 8.3 | 75.0 | 16.7 | 1.072 | 7.0 | 4.6 | 10.0 |
+| sat_deg_a5.00 | 7.2 | 4 | 7 | 13 | 0 | 8.3 | 75.0 | 16.7 | 1.072 | 7.0 | 4.6 | 10.0 |
+| sat_deg_a10.00 | 7.2 | 4 | 7 | 13 | 0 | 8.3 | 75.0 | 16.7 | 1.072 | 7.0 | 4.6 | 10.0 |
+| sat_deg_a20.00 | 7.2 | 4 | 7 | 13 | 0 | 8.3 | 75.0 | 16.7 | 1.072 | 7.0 | 4.6 | 10.0 |
+| sat_deg_a50.00 | 7.2 | 4 | 7 | 13 | 0 | 8.3 | 75.0 | 16.7 | 1.072 | 7.0 | 4.6 | 10.0 |
+
+### Finding 1: functional equivalence threshold at α ≈ 0.1
+
+For α ≤ 0.10, `sat + α·deg` produces 100% ties with DSATUR — identical
+decisions on every graph.  The reason is structural: DSATUR applies a
+lexicographic rule (max sat, break ties by max deg).  When `α·deg_max < 1`,
+a single unit of saturation difference always outweighs the deg term, so the
+scalar formula replicates the lexicographic ordering exactly.  At n=30 with
+sparse ER graphs (average degree ~2.3, max degree ~6–8), the threshold is
+α ≈ 1/deg_max ≈ 0.1.
+
+### Finding 2: sweet spot at α = 0.5 (best ratio, fewest losses)
+
+α=0.5 is the first value past the threshold.  It achieves ratio **0.995**
+(the only value below 1.0) with Win 8.3%, Tie 86.7%, Los 5.0%.  It wins
+more instances than it loses while barely deviating from DSATUR.  The deg
+term at this α is strong enough to reorder vertices when saturation ties
+but not strong enough to override sat when the signals conflict.
+
+### Finding 3: mean BT vs ratio trade-off
+
+α=1.0 achieves the lowest mean BT (7.0) but ratio 1.032 — it wins more on
+hard instances (ER 6.5 vs 8.4) but loses on easier ones, pushing the
+per-instance ratio above 1.  The ratio metric penalises losses on all
+instances equally regardless of difficulty; mean BT is dominated by the
+hard tail.  These measure different things and both matter.
+
+### Finding 4: saturation above α = 2.0
+
+Win/Tie/Lose locks at 8.3/75.0/16.7 and ratio at 1.072 for all α ≥ 2.
+Once deg is large enough to override sat on a fixed subset of branch points,
+further increases do not change which vertices win — the ordering has
+effectively become degree-primary on those instances.  The heuristic has
+become as good (and as bad) as a degree-first rule can be given this holdout.
+
+### Implied scale-dependence hypothesis
+
+The threshold α* ≈ 1/deg_max scales inversely with graph density.  At n=50
+and n=100, higher degree variance means deg differences are larger and a
+smaller α is needed to move past the threshold.  The expectation is that
+α=0.5 will already be well past the threshold at n=50, and the optimal α
+(best ratio, fewest losses) will shift downward with n.
+
+**Next step:** run the same grid at n=50 and n=100 to map the α-vs-n curve.
+
+---
+
+## Experiment 16 — α grid at n=50 and n=100 (2026-04-11)
+
+Same grid evaluated at larger scales.
+
+### n=50 results
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 16.0 | 4 | 4 | 46 | 0 | — | — | — | 1.000 | 43.9 | 4.0 | 0.2 |
+| sat_deg_a0.01 | 16.0 | 4 | 4 | 46 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 43.9 | 4.0 | 0.2 |
+| sat_deg_a0.05 | 16.0 | 4 | 4 | 46 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 43.9 | 4.0 | 0.2 |
+| sat_deg_a0.10 | 16.0 | 4 | 4 | 46 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 43.9 | 4.0 | 0.2 |
+| **sat_deg_a0.50** | **9.8** | 4 | 4 | 34 | 0 | 20.0 | 76.7 | 3.3 | **0.935** | 25.1 | 4.0 | 0.2 |
+| sat_deg_a1.00 | 8.0 | 4 | 7 | 28 | 0 | 20.0 | 75.0 | 5.0 | 0.936 | 19.6 | 4.2 | 0.2 |
+| sat_deg_a2.00 | 7.4 | 4 | 7 | 22 | 0 | 20.0 | 71.7 | 8.3 | 0.962 | 17.5 | 4.6 | 0.2 |
+| sat_deg_a5.00 | 7.4 | 4 | 7 | 22 | 0 | 20.0 | 71.7 | 8.3 | 0.962 | 17.5 | 4.6 | 0.2 |
+| sat_deg_a10.00 | 7.4 | 4 | 7 | 22 | 0 | 20.0 | 71.7 | 8.3 | 0.962 | 17.5 | 4.6 | 0.2 |
+| sat_deg_a20.00 | 7.4 | 4 | 7 | 22 | 0 | 20.0 | 71.7 | 8.3 | 0.962 | 17.5 | 4.6 | 0.2 |
+| sat_deg_a50.00 | 7.4 | 4 | 7 | 22 | 0 | 20.0 | 71.7 | 8.3 | 0.962 | 17.5 | 4.6 | 0.2 |
+
+### n=100 results
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 113.1 | 4 | 118 | 430 | 1 | — | — | — | 1.000 | 317.7 | 4.0 | 12.4 |
+| sat_deg_a0.01 | 113.1 | 4 | 118 | 430 | 1 | 0.0 | 100.0 | 0.0 | 1.000 | 317.7 | 4.0 | 12.4 |
+| sat_deg_a0.05 | 113.1 | 4 | 118 | 430 | 1 | 0.0 | 100.0 | 0.0 | 1.000 | 317.7 | 4.0 | 12.4 |
+| sat_deg_a0.10 | 113.1 | 4 | 118 | 430 | 1 | 0.0 | 100.0 | 0.0 | 1.000 | 317.7 | 4.0 | 12.4 |
+| **sat_deg_a0.50** | **62.7** | 4 | 70 | 256 | 1 | 30.5 | 64.4 | 5.1 | **0.891** | 168.8 | 4.3 | 12.4 |
+| sat_deg_a1.00 | 46.7 | 7 | 52 | 136 | 1 | 32.2 | 55.9 | 11.9 | 0.920 | 120.8 | 5.0 | 12.4 |
+| sat_deg_a2.00 | 36.9 | 7 | 61 | 130 | 1 | 30.5 | 52.5 | 16.9 | 0.972 | 91.5 | 5.7 | 12.4 |
+| sat_deg_a5.00 | 36.2 | 7 | 61 | 130 | 1 | 30.5 | 52.5 | 16.9 | 0.969 | 89.2 | 5.7 | 12.4 |
+| sat_deg_a10.00 | 36.2 | 7 | 61 | 130 | 1 | 30.5 | 52.5 | 16.9 | 0.969 | 89.2 | 5.7 | 12.4 |
+| sat_deg_a20.00 | 36.2 | 7 | 61 | 130 | 1 | 30.5 | 52.5 | 16.9 | 0.969 | 89.2 | 5.7 | 12.4 |
+| sat_deg_a50.00 | 36.2 | 7 | 61 | 130 | 1 | 30.5 | 52.5 | 16.9 | 0.969 | 89.2 | 5.7 | 12.4 |
+
+### Cross-scale ratio summary
+
+| α | n=30 ratio | n=50 ratio | n=100 ratio |
+|---|---|---|---|
+| ≤0.10 | 1.000 | 1.000 | 1.000 |
+| **0.50** | **0.995** | **0.935** | **0.891** |
+| 1.00 | 1.032 | 0.936 | 0.920 |
+| ≥2.00 | 1.072 | 0.962 | ~0.969 |
+
+### Finding 1: α=0.5 is uniquely robust — ratio < 1 at every scale
+
+α=0.5 is the only value that beats DSATUR on the per-instance ratio metric at
+n=30, n=50, and n=100.  Its improvement monotonically increases with n:
+0.995 → 0.935 → 0.891.  Win% grows 8.3 → 20.0 → 30.5 while loss rate never
+exceeds 5.1%.  No other α achieves this consistency.
+
+### Finding 2: mean BT vs ratio trade-off (α=0.5 vs α=1.0)
+
+α=1.0 achieves lower mean BT at n=50 (8.0 vs 9.8) and n=100 (46.7 vs 62.7)
+because it wins larger on hard ER instances (ER BT: 19.6 vs 25.1 at n=50;
+120.8 vs 168.8 at n=100).  But α=1.0 loses on more instances (11.9% at n=100
+vs 5.1% for α=0.5), primarily on planted-partition (5.0 vs 4.3 at n=100).
+The ratio metric penalises those losses equally regardless of their cost.
+
+The two metrics measure different things:
+- **Ratio** — per-instance consistency; α=0.5 wins
+- **Mean BT** — tail performance on hard graphs; α=1.0 wins
+
+Both are legitimate.  The choice depends on whether the goal is uniform
+improvement (ratio) or minimising worst-case search cost (mean BT).
+
+### Finding 3: saturation plateau above α=2
+
+Win/Tie/Lose and ratio lock at α≥2 at all scales.  Once deg is large enough
+to override sat on a fixed set of branch points, further increases do not
+change the ordering — the heuristic has become degree-primary on those
+instances regardless of the coefficient.
+
+### Finding 4: threshold stability across scales
+
+α≤0.10 ties DSATUR 100% at n=30, n=50, and n=100.  The threshold is not
+rising with n as initially predicted.  The explanation: what matters is not
+deg_max globally but the degree *difference* between vertices at branch points
+where sat is tied.  At the graph types and densities in this holdout, sat-tied
+branch points have small degree differences (≤10) across all sizes, keeping
+the threshold below α=0.10 uniformly.
+
+### Finding 5: the instance-adaptive formula
+
+The fact that α=0.5 is past the threshold at all scales yet its advantage
+grows with n points to a deeper structure: the effective gain from the deg
+term scales with degree variance, which grows with n.  This motivates
+**α*(G) = c / deg_max(G)** as an instance-adaptive formula — computable from
+the graph before search begins.  For the graphs in this holdout, α=0.5 ≈
+c/deg_max holds with c ≈ 3–5.  Evaluating `sat + (c/deg_max)·deg` per graph
+is the next step toward principled instance-specific adaptation.
