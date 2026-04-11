@@ -197,15 +197,20 @@ def _print_results(results: dict[str, list[int]], baselines: dict[str, list[int]
 # ─── Entry point ──────────────────────────────────────────────────────────────
 
 
-def main(model_paths: list[str], config_path: str, n_vertices: int):
+def main(model_paths: list[str], config_path: str, n_vertices: int,
+         holdout_seed: int | None = None):
     cfg = Config.load(config_path)
     pc = cfg.paths
     ev = cfg.evaluation
 
-    holdout_filename = f"n{n_vertices}.json"
+    if holdout_seed is not None:
+        ev.holdout_seed = holdout_seed
+        holdout_filename = f"n{n_vertices}_seed{holdout_seed}.json"
+    else:
+        holdout_filename = f"n{n_vertices}.json"
     holdout_path = Path(pc.holdout_dir) / holdout_filename
 
-    print(f"\n=== Evaluation (n_vertices={n_vertices}) ===\n")
+    print(f"\n=== Evaluation (n_vertices={n_vertices}, holdout_seed={ev.holdout_seed}) ===\n")
     holdout = _get_or_create_holdout(holdout_path, cfg, n_vertices)
     graph_types = [g["graph_type"] for g in holdout]
 
@@ -271,8 +276,11 @@ if __name__ == "__main__":
     parser.add_argument("--config", default="config.yaml", help="Path to config YAML")
     parser.add_argument("--n-vertices", type=int, default=None,
                         help="Graph size for evaluation (default: corpus.n_vertices from config)")
+    parser.add_argument("--holdout-seed", type=int, default=None,
+                        help="Override holdout seed (generates a separate holdout file; "
+                             "default: holdout_seed from config)")
     args = parser.parse_args()
 
     cfg_for_default = Config.load(args.config)
     n_v = args.n_vertices if args.n_vertices else cfg_for_default.corpus.n_vertices
-    main(args.models, args.config, n_v)
+    main(args.models, args.config, n_v, holdout_seed=args.holdout_seed)
