@@ -299,7 +299,7 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
         **baselines,
         **results,
     }
-    results_path = scratch_dir / "eval_results.json"
+    results_path = scratch_dir / f"eval_results_n{n_vertices}.json"
     with open(results_path, "w") as f:
         json.dump(output, f, indent=2)
     print(f"\nResults saved -> {results_path}")
