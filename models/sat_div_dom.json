@@ -1,0 +1,24 @@
+{
+  "experiment_id": "sat_div_dom",
+  "rank": 1,
+  "tree_repr": "protected_div(sat, dom)",
+  "tree_size": 3,
+  "surrogate_fitness": null,
+  "val_mean_bt": null,
+  "tree": {
+    "op": "protected_div",
+    "const_val": null,
+    "children": [
+      {
+        "op": "sat",
+        "const_val": null,
+        "children": []
+      },
+      {
+        "op": "dom",
+        "const_val": null,
+        "children": []
+      }
+    ]
+  }
+}

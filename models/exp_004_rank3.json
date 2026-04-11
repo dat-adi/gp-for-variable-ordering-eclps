@@ -1,0 +1,68 @@
+{
+  "experiment_id": "exp_004",
+  "rank": 3,
+  "tree_repr": "protected_div(sub(2.398, sat), min2(min2(2.220, dom), max2(-3.832, deg)))",
+  "tree_size": 11,
+  "surrogate_fitness": 0.961267711358096,
+  "val_mean_bt": 698.675,
+  "tree": {
+    "op": "protected_div",
+    "const_val": null,
+    "children": [
+      {
+        "op": "sub",
+        "const_val": null,
+        "children": [
+          {
+            "op": "__const__",
+            "const_val": 2.397644506647201,
+            "children": []
+          },
+          {
+            "op": "sat",
+            "const_val": null,
+            "children": []
+          }
+        ]
+      },
+      {
+        "op": "min2",
+        "const_val": null,
+        "children": [
+          {
+            "op": "min2",
+            "const_val": null,
+            "children": [
+              {
+                "op": "__const__",
+                "const_val": 2.220235894491526,
+                "children": []
+              },
+              {
+                "op": "dom",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "op": "max2",
+            "const_val": null,
+            "children": [
+              {
+                "op": "__const__",
+                "const_val": -3.8319331353015,
+                "children": []
+              },
+              {
+                "op": "deg",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

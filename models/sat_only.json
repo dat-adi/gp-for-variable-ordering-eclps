@@ -1,0 +1,13 @@
+{
+  "experiment_id": "sat_only",
+  "rank": 1,
+  "tree_repr": "sat",
+  "tree_size": 1,
+  "surrogate_fitness": null,
+  "val_mean_bt": null,
+  "tree": {
+    "op": "sat",
+    "const_val": null,
+    "children": []
+  }
+}

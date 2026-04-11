@@ -1,0 +1,24 @@
+{
+  "experiment_id": "exp_003",
+  "rank": 3,
+  "tree_repr": "min2(deg, dom)",
+  "tree_size": 3,
+  "surrogate_fitness": 0.9453197955380381,
+  "val_mean_bt": 43.425,
+  "tree": {
+    "op": "min2",
+    "const_val": null,
+    "children": [
+      {
+        "op": "deg",
+        "const_val": null,
+        "children": []
+      },
+      {
+        "op": "dom",
+        "const_val": null,
+        "children": []
+      }
+    ]
+  }
+}

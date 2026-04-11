@@ -1,0 +1,13 @@
+{
+  "experiment_id": "exp_002",
+  "rank": 2,
+  "tree_repr": "-1.300",
+  "tree_size": 1,
+  "surrogate_fitness": 0.9839853136848031,
+  "val_mean_bt": 60.2,
+  "tree": {
+    "op": "__const__",
+    "const_val": -1.3002536175095982,
+    "children": []
+  }
+}

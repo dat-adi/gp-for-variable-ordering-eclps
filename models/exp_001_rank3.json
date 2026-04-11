@@ -1,0 +1,134 @@
+{
+  "experiment_id": "exp_001",
+  "rank": 3,
+  "tree_repr": "min2(max2(add(0.782, mul(protected_div(deg, max2(4.807, mul(4.322, protected_div(-1.985, -2.410)))), 0.001)), mul(2.725, sat)), mul(dom, add(deg, -2.410)))",
+  "tree_size": 23,
+  "surrogate_fitness": 0.5857045501907185,
+  "val_mean_bt": 7.525,
+  "tree": {
+    "op": "min2",
+    "const_val": null,
+    "children": [
+      {
+        "op": "max2",
+        "const_val": null,
+        "children": [
+          {
+            "op": "add",
+            "const_val": null,
+            "children": [
+              {
+                "op": "__const__",
+                "const_val": 0.7822019123192142,
+                "children": []
+              },
+              {
+                "op": "mul",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "protected_div",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "deg",
+                        "const_val": null,
+                        "children": []
+                      },
+                      {
+                        "op": "max2",
+                        "const_val": null,
+                        "children": [
+                          {
+                            "op": "__const__",
+                            "const_val": 4.80729451566361,
+                            "children": []
+                          },
+                          {
+                            "op": "mul",
+                            "const_val": null,
+                            "children": [
+                              {
+                                "op": "__const__",
+                                "const_val": 4.322124543076981,
+                                "children": []
+                              },
+                              {
+                                "op": "protected_div",
+                                "const_val": null,
+                                "children": [
+                                  {
+                                    "op": "__const__",
+                                    "const_val": -1.9849326106643508,
+                                    "children": []
+                                  },
+                                  {
+                                    "op": "__const__",
+                                    "const_val": -2.410350079033616,
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": 0.0007790357064383358,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "mul",
+            "const_val": null,
+            "children": [
+              {
+                "op": "__const__",
+                "const_val": 2.7252269658277983,
+                "children": []
+              },
+              {
+                "op": "sat",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "op": "mul",
+        "const_val": null,
+        "children": [
+          {
+            "op": "dom",
+            "const_val": null,
+            "children": []
+          },
+          {
+            "op": "add",
+            "const_val": null,
+            "children": [
+              {
+                "op": "deg",
+                "const_val": null,
+                "children": []
+              },
+              {
+                "op": "__const__",
+                "const_val": -2.410350079033616,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

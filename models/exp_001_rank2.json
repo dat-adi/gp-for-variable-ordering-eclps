@@ -1,0 +1,156 @@
+{
+  "experiment_id": "exp_001",
+  "rank": 2,
+  "tree_repr": "min2(max2(add(0.477, mul(mul(add(mul(deg, dom), -2.410), 0.001), 0.001)), mul(dom, sat)), mul(dom, add(mul(deg, max2(max2(dom, -2.330), -2.410)), -2.410)))",
+  "tree_size": 27,
+  "surrogate_fitness": 0.5884651786701355,
+  "val_mean_bt": 6.925,
+  "tree": {
+    "op": "min2",
+    "const_val": null,
+    "children": [
+      {
+        "op": "max2",
+        "const_val": null,
+        "children": [
+          {
+            "op": "add",
+            "const_val": null,
+            "children": [
+              {
+                "op": "__const__",
+                "const_val": 0.477103661622576,
+                "children": []
+              },
+              {
+                "op": "mul",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "mul",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "add",
+                        "const_val": null,
+                        "children": [
+                          {
+                            "op": "mul",
+                            "const_val": null,
+                            "children": [
+                              {
+                                "op": "deg",
+                                "const_val": null,
+                                "children": []
+                              },
+                              {
+                                "op": "dom",
+                                "const_val": null,
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "op": "__const__",
+                            "const_val": -2.410350079033616,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "op": "__const__",
+                        "const_val": 0.0007790357064383358,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": 0.0007790357064383358,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "mul",
+            "const_val": null,
+            "children": [
+              {
+                "op": "dom",
+                "const_val": null,
+                "children": []
+              },
+              {
+                "op": "sat",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "op": "mul",
+        "const_val": null,
+        "children": [
+          {
+            "op": "dom",
+            "const_val": null,
+            "children": []
+          },
+          {
+            "op": "add",
+            "const_val": null,
+            "children": [
+              {
+                "op": "mul",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "deg",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "max2",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "max2",
+                        "const_val": null,
+                        "children": [
+                          {
+                            "op": "dom",
+                            "const_val": null,
+                            "children": []
+                          },
+                          {
+                            "op": "__const__",
+                            "const_val": -2.3302462441944427,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "op": "__const__",
+                        "const_val": -2.410350079033616,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "__const__",
+                "const_val": -2.410350079033616,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

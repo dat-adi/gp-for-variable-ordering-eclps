@@ -1,0 +1,79 @@
+{
+  "experiment_id": "exp_008",
+  "rank": 1,
+  "tree_repr": "protected_div(dom, add(add(deg, sat), protected_div(protected_div(2.691, deg), min2(sat, 3.822))))",
+  "tree_size": 13,
+  "surrogate_fitness": 0.9562294092897081,
+  "val_mean_bt": 17.425,
+  "tree": {
+    "op": "protected_div",
+    "const_val": null,
+    "children": [
+      {
+        "op": "dom",
+        "const_val": null,
+        "children": []
+      },
+      {
+        "op": "add",
+        "const_val": null,
+        "children": [
+          {
+            "op": "add",
+            "const_val": null,
+            "children": [
+              {
+                "op": "deg",
+                "const_val": null,
+                "children": []
+              },
+              {
+                "op": "sat",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "op": "protected_div",
+            "const_val": null,
+            "children": [
+              {
+                "op": "protected_div",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": 2.6907337649681926,
+                    "children": []
+                  },
+                  {
+                    "op": "deg",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "min2",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "sat",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": 3.821698590095764,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

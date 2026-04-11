@@ -1,0 +1,112 @@
+{
+  "experiment_id": "exp_003",
+  "rank": 2,
+  "tree_repr": "sub(protected_div(protected_div(mul(deg, 2.570), max2(add(sat, mul(-2.599, 2.339)), dom)), sub(max2(dom, deg), deg)), sat)",
+  "tree_size": 19,
+  "surrogate_fitness": 0.9497977475982127,
+  "val_mean_bt": 6.8,
+  "tree": {
+    "op": "sub",
+    "const_val": null,
+    "children": [
+      {
+        "op": "protected_div",
+        "const_val": null,
+        "children": [
+          {
+            "op": "protected_div",
+            "const_val": null,
+            "children": [
+              {
+                "op": "mul",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "deg",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": 2.5697518325780058,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "max2",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "add",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "sat",
+                        "const_val": null,
+                        "children": []
+                      },
+                      {
+                        "op": "mul",
+                        "const_val": null,
+                        "children": [
+                          {
+                            "op": "__const__",
+                            "const_val": -2.5993143617645487,
+                            "children": []
+                          },
+                          {
+                            "op": "__const__",
+                            "const_val": 2.3394375604551323,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "dom",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "sub",
+            "const_val": null,
+            "children": [
+              {
+                "op": "max2",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "dom",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "deg",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "deg",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "op": "sat",
+        "const_val": null,
+        "children": []
+      }
+    ]
+  }
+}

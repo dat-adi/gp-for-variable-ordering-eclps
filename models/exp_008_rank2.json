@@ -1,0 +1,90 @@
+{
+  "experiment_id": "exp_008",
+  "rank": 2,
+  "tree_repr": "protected_div(dom, add(add(add(add(deg, add(protected_div(dom, sat), sat)), sat), sat), sat))",
+  "tree_size": 15,
+  "surrogate_fitness": 0.9572396494461763,
+  "val_mean_bt": 94.725,
+  "tree": {
+    "op": "protected_div",
+    "const_val": null,
+    "children": [
+      {
+        "op": "dom",
+        "const_val": null,
+        "children": []
+      },
+      {
+        "op": "add",
+        "const_val": null,
+        "children": [
+          {
+            "op": "add",
+            "const_val": null,
+            "children": [
+              {
+                "op": "add",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "add",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "deg",
+                        "const_val": null,
+                        "children": []
+                      },
+                      {
+                        "op": "add",
+                        "const_val": null,
+                        "children": [
+                          {
+                            "op": "protected_div",
+                            "const_val": null,
+                            "children": [
+                              {
+                                "op": "dom",
+                                "const_val": null,
+                                "children": []
+                              },
+                              {
+                                "op": "sat",
+                                "const_val": null,
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "op": "sat",
+                            "const_val": null,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "op": "sat",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "sat",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "op": "sat",
+            "const_val": null,
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}
