@@ -614,3 +614,51 @@ def generate_residual_dsatur_solver(template_path: str, output_path: str):
     with open(output_path, "w") as f:
         f.write(patched)
         f.write(_RES_DSATUR_BLOCK)
+
+
+def generate_sat_alpha_resdeg_solver(alpha: float, template_path: str, output_path: str):
+    """
+    Write a solver that scores vertices as sat + alpha * residual_deg.
+
+    residual_deg is the number of still-uncolored neighbors — dynamic unlike
+    static degree.  With positive alpha this is sat-primary with a fail-last
+    residual tie-breaker (prefer more remaining neighbors); compare with
+    res_dsatur which uses the same formula but with 1000× sat multiplier
+    (making sat strictly primary).
+
+    The alpha constant is embedded as an ECLiPSe float literal at generation time.
+    """
+    block = f"""
+% ─── sat + alpha·residual_deg selection ──────────────────────────────────────
+% Score = Sat + {alpha} * ResDeg where alpha is fixed at solver generation time.
+% ResDeg = number of currently-uncolored neighbors (dynamic, varies during search).
+% Compare: res_dsatur uses Sat*1000 + ResDeg (sat strictly primary, same features).
+
+sar_select(Uncolored, AdjList, AssignedColors, _ColorVarStructs, BestVertex) :-
+    maplist(sar_score(AdjList, AssignedColors, Uncolored), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+sar_score(AdjList, AssignedColors, Uncolored, V, Score) :-
+    saturation(V, AdjList, AssignedColors, Sat),
+    member(adj(V, Nbrs), AdjList),
+    include(sar_is_uncolored(Uncolored), Nbrs, UncoloredNbrs),
+    length(UncoloredNbrs, ResDeg),
+    Score is Sat + {alpha} * ResDeg.
+
+sar_is_uncolored(Uncolored, X) :- member(X, Uncolored).
+"""
+    with open(template_path) as f:
+        source = f.read()
+
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "sar_select(Uncolored, AdjList, AssignedColors, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError("Could not find dsatur_select call site in template — patch failed")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(block)

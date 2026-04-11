@@ -52,7 +52,8 @@ from typing import Optional
 from src.graph_gen import graph_to_eclipse_terms
 from src.gp_tree import (Node, generate_ecl_solver, generate_ff_solver, generate_ff_trace_solver,
                          generate_ido_solver, generate_residual_dsatur_solver,
-                         generate_hybrid_dsatur_solver, generate_static_order_solver)
+                         generate_hybrid_dsatur_solver, generate_static_order_solver,
+                         generate_sat_alpha_resdeg_solver)
 from src.greedy_heuristics import rlf_vertex_order, dblac_vertex_order, eo_coloring
 
 
@@ -529,6 +530,70 @@ def run_residual_dsatur(
     res_path = str(Path(scratch_dir) / "solver_res_dsatur.ecl")
     generate_residual_dsatur_solver(template_path, res_path)
     return [_run_solver(res_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
+
+
+def run_sat_alpha_resdeg(
+    alpha: float,
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """Run sat + alpha*residual_deg heuristic on each graph.
+    The same solver (with alpha embedded) is used for all graphs in the batch."""
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    alpha_tag = f"{alpha:.2f}".replace(".", "_")
+    solver_path = str(Path(scratch_dir) / f"solver_sar_a{alpha_tag}.ecl")
+    generate_sat_alpha_resdeg_solver(alpha, template_path, solver_path)
+    return [_run_solver(solver_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
+
+
+def _deg_range(graph: dict) -> int:
+    """Return max_degree - min_degree of a graph. 0 for regular graphs."""
+    degrees = [len(nbrs) for nbrs in graph["adj"].values()]
+    return max(degrees) - min(degrees) if degrees else 0
+
+
+def run_adaptive_alpha(
+    c: float,
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """
+    Run sat + alpha(G)*deg where alpha(G) = c / deg_range(G) per graph.
+
+    For regular graphs (deg_range = 0), all degrees are equal so alpha*deg is a
+    constant offset — it doesn't affect vertex ordering regardless of alpha.
+    We use alpha = c as a fallback (arbitrary; result equals sat_only on regular).
+
+    The intent: on graphs with a narrow degree range (near-regular), alpha is
+    large → aggressive degree weighting.  On graphs with wide degree spread
+    (dense ER), alpha is small → closer to DSATUR.  This adapts the α=0.5 vs
+    α=1.0 trade-off to the instance's own degree distribution.
+    """
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    results = []
+    for i, graph in enumerate(graphs):
+        dr = _deg_range(graph)
+        alpha = c / dr if dr > 0 else c
+        tree = Node(
+            op="add",
+            children=[
+                Node(op="sat"),
+                Node(op="mul", children=[
+                    Node(op="__const__", const_val=alpha),
+                    Node(op="deg"),
+                ]),
+            ],
+        )
+        solver_path = str(Path(scratch_dir) / f"solver_ada_c{c:.1f}_{i}.ecl")
+        generate_ecl_solver(tree, template_path, solver_path)
+        results.append(_run_solver(solver_path, i, graph, eclipse_bin, timeout))
+    return results
 
 
 # ─── Serialization ────────────────────────────────────────────────────────────

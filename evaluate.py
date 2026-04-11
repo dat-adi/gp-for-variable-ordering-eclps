@@ -33,7 +33,8 @@ from src.config import Config
 from src.graph_gen import gen_mixed_corpus, save_corpus, load_corpus
 from src.gp_tree import Node
 from src.solver import (run_tree, run_dsatur, run_first_fail, run_ido, run_residual_dsatur,
-                        run_hybrid_dsatur, run_rlf_static, run_dblac_static)
+                        run_hybrid_dsatur, run_rlf_static, run_dblac_static,
+                        run_sat_alpha_resdeg, run_adaptive_alpha)
 
 
 # ─── Statistics helpers ───────────────────────────────────────────────────────
@@ -240,6 +241,16 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
     rlf_bts = run_rlf_static(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
     print("  dblac_static...")
     dblac_bts = run_dblac_static(holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  sat_resdeg_a0.50 (sat + 0.5·residual_deg)...")
+    sar_050_bts = run_sat_alpha_resdeg(0.50, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  sat_resdeg_a1.00 (sat + 1.0·residual_deg)...")
+    sar_100_bts = run_sat_alpha_resdeg(1.00, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  adaptive_a_c1.0 (sat + (1.0/deg_range)·deg)...")
+    ada_c1_bts = run_adaptive_alpha(1.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  adaptive_a_c2.0 (sat + (2.0/deg_range)·deg)...")
+    ada_c2_bts = run_adaptive_alpha(2.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  adaptive_a_c5.0 (sat + (5.0/deg_range)·deg)...")
+    ada_c5_bts = run_adaptive_alpha(5.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
 
     baselines = {
         "dsatur": dsatur_bts,
@@ -249,6 +260,11 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
         "hybrid_dsatur": hybrid_bts,
         "rlf_static": rlf_bts,
         "dblac_static": dblac_bts,
+        "sat_resdeg_a0.50": sar_050_bts,
+        "sat_resdeg_a1.00": sar_100_bts,
+        "adaptive_c1.0": ada_c1_bts,
+        "adaptive_c2.0": ada_c2_bts,
+        "adaptive_c5.0": ada_c5_bts,
     }
 
     # ── GP models ─────────────────────────────────────────────────────────────
