@@ -1,0 +1,47 @@
+corpus:
+  n_graphs: 50
+  n_vertices: 30
+  seed: 42
+evaluation:
+  holdout_n_graphs: 60
+  holdout_seed: 9999
+  val_n_graphs: 24
+  val_seed: 8888
+evolution:
+  convergence_var_threshold: 1.0e-05
+  migration_interval: 25
+  n_generations: 200
+  n_islands: 3
+  p_crossover: 0.7
+  p_subtree_mut: 0.2
+  parsimony_coeff: 0.001
+  pop_size: 150
+  seed: 1
+  top_k_direct: 50
+  tournament_k: 3
+fitness:
+  trace_heuristics:
+  - dsatur
+  - first_fail
+  type_weights:
+    er: 0.4
+    planted_partition: 0.4
+    regular: 0.2
+graph:
+  phase_transition_ratio: 2.35
+  regular_degree: 4
+  regular_max_attempts: 2000
+paths:
+  corpus_dir: data/corpus
+  eclipse_bin: /home/datadi/Code/coursework/declarative_programming/eclipse/bin/x86_64_linux/eclipse
+  experiments_dir: experiments
+  holdout_dir: data/holdout
+  models_dir: models
+  scratch_dir: data/scratch
+  solver_template: solver_trace.ecl
+tree:
+  erc_high: 5.0
+  erc_low: -5.0
+  erc_mutation_std: 0.5
+  max_depth: 4
+  max_tree_depth: 8

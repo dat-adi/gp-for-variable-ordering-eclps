@@ -237,7 +237,8 @@ def main(model_paths: list[str], config_path: str, n_vertices: int):
         exp_id = model_data.get("experiment_id", "unknown")
         rank = model_data.get("rank", "?")
         name = f"{exp_id}_r{rank}"
-        val_bt = model_data.get("val_mean_bt", float("nan"))
+        val_bt = model_data.get("val_mean_bt")
+        val_bt = val_bt if val_bt is not None else float("nan")
         print(f"  {name}  (val_mean_bt={val_bt:.2f}, size={tree.size()})")
         print(f"    {tree!r}")
         bts = run_tree(
