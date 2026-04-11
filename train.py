@@ -36,7 +36,7 @@ from src.gp_tree import (
     subtree_crossover,
     subtree_mutation,
 )
-from src.fitness import stratified_ranking_accuracy, per_type_ranking_accuracy
+from src.fitness import stratified_ranking_correlation, per_type_ranking_correlation
 from src.solver import run_tree, load_traces_with_corpus_backfill
 
 
@@ -44,7 +44,7 @@ from src.solver import run_tree, load_traces_with_corpus_backfill
 
 
 def _penalized_fitness(ind: Node, traces, parsimony_coeff: float) -> float:
-    return stratified_ranking_accuracy(ind, traces) - parsimony_coeff * ind.size()
+    return stratified_ranking_correlation(ind, traces) - parsimony_coeff * ind.size()
 
 
 # ─── Tournament selection ─────────────────────────────────────────────────────
@@ -180,7 +180,7 @@ def evolve(traces, cfg: Config) -> tuple[list[Node], list[float], list[dict]]:
                 best_ind = isl[idx]
         all_fits = [f for fits in island_fitnesses for f in fits]
         avg_fit = sum(all_fits) / len(all_fits)
-        per_type = per_type_ranking_accuracy(best_ind, traces)
+        per_type = per_type_ranking_correlation(best_ind, traces)
         island_bests = [max(fits) for fits in island_fitnesses]
         per_gen_stats.append({
             "generation": gen,
@@ -351,8 +351,9 @@ def main(config_path: str = "config.yaml"):
     shutil.copy(config_path, exp_dir / "config.yaml")
 
     # Load training traces
-    traces_path = str(corpus_dir / "traces_n30.json")
-    corpus_path = str(corpus_dir / "train_n30.json")
+    n_v = cfg.corpus.n_vertices
+    traces_path = str(corpus_dir / f"traces_n{n_v}.json")
+    corpus_path = str(corpus_dir / f"train_n{n_v}.json")
     print("Loading trace corpus...")
     traces = load_traces_with_corpus_backfill(traces_path, corpus_path)
     total_bps = sum(len(t.branch_points) for t in traces)

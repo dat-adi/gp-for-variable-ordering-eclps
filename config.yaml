@@ -19,7 +19,9 @@ tree:
   erc_mutation_std: 0.5
 
 fitness:
-  backtrack_lookahead_k: 5
+  # Heuristics used for off-policy trace collection.
+  # "dsatur" is always the primary trace; others provide cross-heuristic ranking data.
+  trace_heuristics: ["dsatur", "first_fail"]
   type_weights:
     er: 0.40
     planted_partition: 0.40
@@ -36,7 +38,7 @@ corpus:
   seed: 42
 
 evaluation:
-  # Disjoint seeds: train=42, val=8888, holdout=9999, critic (removed)=7777
+  # Disjoint seeds: train=42, val=8888, holdout=9999
   val_n_graphs: 24
   val_seed: 8888
   holdout_n_graphs: 60    # 20 per type — large enough for statistical claims

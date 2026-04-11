@@ -1,36 +1,46 @@
 """
-src/fitness.py — Ranking accuracy fitness for GP individuals.
+src/fitness.py — Subtree-backtrack ranking fitness for GP individuals.
 
 No ECLiPSe calls — pure Python arithmetic over the precomputed trace corpus.
 
 Fitness definition
 ------------------
-At each branch point the trace records the chosen vertex's features AND the
-features of every other uncolored candidate at that exact moment.
+The core signal is the actual subtree backtrack count (subtree_bt) for the
+vertex chosen at each branch point.  This is more precise than the old binary
+backtrack_within_k flag, which only indicated whether *any* backtrack occurred
+in the next K events.
 
-Branch points are split by whether DSATUR's choice led to a backtrack within
-the next K events (backtrack_within_k flag):
+Two kinds of pairwise comparisons are accumulated per branch point:
 
-  Good decision (no backtrack): for each candidate c, reward chosen_score > c_score.
-  Bad  decision (backtrack):    for each candidate c, reward c_score >= chosen_score.
+  1. DSATUR-internal (always available):
+       If subtree_bt == 0 (chosen was perfect):
+           for each unchosen candidate c, reward chosen_score > c_score
+           weight = 1
+       If subtree_bt > 0 (chosen was suboptimal):
+           for each unchosen candidate c, reward c_score >= chosen_score
+           weight = subtree_bt   (harder decisions contribute more)
 
-This fully pairwise formulation provides N_candidates × the signal density of
-the old mean-comparison approach, and avoids mean-outlier distortion (a tree
-that ranks chosen 1st of 8 now scores better than one that ranks chosen 2nd).
+  2. Cross-heuristic (when available, from multi-heuristic collection):
+       The DSATUR trace is annotated with the choice made by first-fail at the
+       SAME solver state (same uncolored vertex set).  When the two heuristics
+       disagree, we have two (vertex, subtree_bt) measurements for the same state.
+       The vertex with *lower* subtree_bt should be ranked higher by the GP tree.
+       weight = max(1, |bt_dsatur_chosen - bt_ff_chosen|)
 
-Branch points are weighted by the number of backtracks their parent graph
-incurred — harder graphs contribute proportionally more to the fitness signal.
-Graphs with 0 backtracks receive weight 1 (floor).
+Combined fitness = (correct_pairwise_weight) / (total_pairwise_weight) ∈ [0, 1].
 
-Accuracy is computed separately on good and bad branch points, then averaged
-equally:
+Baseline for degenerate expressions (all scores equal) is 0.0 (constant-expression
+guard: zero-variance branch points contribute weight but no correct credit).
+Perfect ranking of all choices would score 1.0; inverse of perfect is 0.0.
 
-  fitness = 0.5 * acc_good + 0.5 * acc_bad
+Stratification
+--------------
+Three stratification functions are provided:
+  ranking_correlation_fitness   — flat over all traces
+  per_type_ranking_correlation  — dict: graph_type -> fitness
+  stratified_ranking_correlation — weighted average by graph type
 
-Baseline for degenerate expressions (all scores equal) and for random trees is
-≈ 0.50.  DSATUR's own expression (always scores chosen highest) also lands at
-≈ 0.50 (near-perfect on good decisions, near-zero on bad).  GP must score
-above 0.50 by correctly ranking BOTH directions to improve.
+Default type weights: er=0.40, planted_partition=0.40, regular=0.20.
 """
 from __future__ import annotations
 
@@ -43,97 +53,143 @@ _DEFAULT_TYPE_WEIGHTS = {
 }
 
 
-# ─── Core accumulation helper ─────────────────────────────────────────────────
+# ─── Pairwise ranking helpers ─────────────────────────────────────────────────
 
 
 def _accumulate_branch_point(
-    tree, bp, weight: float,
-    cg: float, tg: float, cb: float, tb: float,
-) -> tuple[float, float, float, float]:
+    tree,
+    bp,
+    graph_weight: float,
+    correct: float,
+    total: float,
+) -> tuple[float, float]:
     """
-    Accumulate pairwise ranking scores for a single branch point.
+    Accumulate weighted pairwise ranking scores for a single branch point.
 
-    Good decision: for each candidate c, tg += weight; cg += weight if chosen > c.
-    Bad  decision: for each candidate c, tb += weight; cb += weight if c >= chosen.
+    Returns updated (correct, total).
 
-    Returns updated (cg, tg, cb, tb).
+    DSATUR-internal comparisons (chosen vs each unchosen candidate):
+      - subtree_bt == 0 → prefer chosen;  pair weight = graph_weight
+      - subtree_bt >  0 → prefer any candidate;  pair weight = graph_weight * subtree_bt
+
+    Cross-heuristic comparisons (when bp.cross_heuristic_outcomes is non-empty):
+      For each alternative (vid, feats, alt_subtree_bt):
+        - prefer the vertex with lower subtree_bt;
+          pair weight = graph_weight * max(1, |subtree_bt - alt_subtree_bt|)
+
+    Constant-expression guard:
+      If all GP scores at a branch point (chosen + all candidates / alternatives)
+      differ by less than 1e-6, the tree cannot discriminate any vertex.  In that
+      case we add the full weight contribution but zero correct — awarding 0%
+      accuracy for that branch point regardless of decision type.  This prevents
+      constant trees from collecting spurious 100% credit on high-weight
+      bad-decision branch points.
     """
-    if not bp.candidates:
-        return cg, tg, cb, tb
     chosen_score = tree.evaluate([bp.degree, bp.saturation, bp.domain_size])
-    cand_scores = [tree.evaluate(c) for c in bp.candidates]
-    if bp.backtrack_within_k:
-        for cs in cand_scores:
-            tb += weight
-            if cs >= chosen_score:
-                cb += weight
-    else:
-        for cs in cand_scores:
-            tg += weight
-            if chosen_score > cs:
-                cg += weight
-    return cg, tg, cb, tb
+
+    # ── DSATUR-internal comparisons ───────────────────────────────────────────
+    if bp.candidates:
+        cand_scores = [tree.evaluate(c) for c in bp.candidates]
+        all_scores = [chosen_score] + cand_scores
+        constant = (max(all_scores) - min(all_scores)) < 1e-6
+
+        if bp.subtree_bt == 0:
+            # Perfect choice: chosen should rank above all unchosen candidates
+            pair_weight = graph_weight
+            for cs in cand_scores:
+                total += pair_weight
+                if not constant and chosen_score > cs:
+                    correct += pair_weight
+        else:
+            # Suboptimal choice: each unchosen candidate should rank above chosen
+            pair_weight = graph_weight * bp.subtree_bt
+            for cs in cand_scores:
+                total += pair_weight
+                if not constant and cs >= chosen_score:
+                    correct += pair_weight
+
+    # ── Cross-heuristic comparisons ───────────────────────────────────────────
+    for alt_entry in bp.cross_heuristic_outcomes:
+        # alt_entry = [vid, deg, sat, dom, subtree_bt]
+        alt_feats = alt_entry[1:4]
+        alt_subtree_bt = alt_entry[4]
+        alt_score = tree.evaluate(alt_feats)
+
+        constant_xh = abs(chosen_score - alt_score) < 1e-6
+        bt_diff = bp.subtree_bt - alt_subtree_bt
+        pair_weight = graph_weight * max(1, abs(bt_diff))
+
+        total += pair_weight
+        if not constant_xh:
+            if bt_diff > 0:
+                # Alternative had fewer BTs → alternative should score higher
+                if alt_score >= chosen_score:
+                    correct += pair_weight
+            elif bt_diff < 0:
+                # Chosen had fewer BTs → chosen should score higher
+                if chosen_score >= alt_score:
+                    correct += pair_weight
+            else:
+                # Equal BTs → both answers equally good; award half credit
+                correct += pair_weight * 0.5
+        # constant_xh → no credit: non-discriminative expression gets 0
+
+    return correct, total
 
 
 # ─── Core fitness function ────────────────────────────────────────────────────
 
 
-def ranking_accuracy(tree, traces: list[GraphTrace]) -> float:
+def ranking_correlation_fitness(tree, traces: list[GraphTrace]) -> float:
     """
-    Compute ranking accuracy of tree over the trace corpus.
+    Compute weighted pairwise ranking accuracy using subtree backtrack counts.
 
-    Uses pairwise comparison (chosen vs each candidate individually) and
-    backtrack-weighted branch points (weight = max(1, n_backtracks)).
-    Returns a value in [0, 1].  Baseline for degenerate and random expressions
-    is ≈ 0.50.
+    Branch points are weighted by max(1, n_backtracks_of_graph) so that graphs
+    where the search struggles more contribute proportionally more signal.
+
+    Returns a value in [0, 1].  Baseline for degenerate/random expressions ≈ 0.50.
     """
-    cg = tg = cb = tb = 0.0
+    correct = total = 0.0
     for trace in traces:
         weight = max(1.0, float(trace.n_backtracks))
         for bp in trace.branch_points:
-            cg, tg, cb, tb = _accumulate_branch_point(tree, bp, weight, cg, tg, cb, tb)
-    acc_good = cg / tg if tg > 0 else 0.0
-    acc_bad  = cb / tb if tb > 0 else 0.0
-    return 0.5 * acc_good + 0.5 * acc_bad
+            correct, total = _accumulate_branch_point(tree, bp, weight, correct, total)
+    return correct / total if total > 0 else 0.0
 
 
 # ─── Per-type and stratified fitness ─────────────────────────────────────────
 
 
-def per_type_ranking_accuracy(tree, traces: list[GraphTrace]) -> dict[str, float]:
+def per_type_ranking_correlation(tree, traces: list[GraphTrace]) -> dict[str, float]:
     """
-    Compute ranking accuracy separately for each graph_type present in traces.
+    Compute ranking_correlation_fitness separately for each graph_type in traces.
     Traces without a graph_type are grouped under "unknown".
     Returns a dict mapping graph_type -> accuracy in [0, 1].
     """
     from collections import defaultdict
-    buckets: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
+    buckets: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
 
     for trace in traces:
         gtype = trace.graph_type or "unknown"
         weight = max(1.0, float(trace.n_backtracks))
         b = buckets[gtype]
         for bp in trace.branch_points:
-            b[0], b[1], b[2], b[3] = _accumulate_branch_point(
-                tree, bp, weight, b[0], b[1], b[2], b[3]
-            )
+            b[0], b[1] = _accumulate_branch_point(tree, bp, weight, b[0], b[1])
 
-    result = {}
-    for gtype, (cg, tg, cb, tb) in buckets.items():
-        acc_good = cg / tg if tg > 0 else 0.0
-        acc_bad  = cb / tb if tb > 0 else 0.0
-        result[gtype] = 0.5 * acc_good + 0.5 * acc_bad
-    return result
+    return {
+        gtype: (b[0] / b[1] if b[1] > 0 else 0.0)
+        for gtype, b in buckets.items()
+    }
 
 
-def stratified_ranking_accuracy(
+def stratified_ranking_correlation(
     tree,
     traces: list[GraphTrace],
     type_weights: dict[str, float] = None,
 ) -> float:
     """
-    Type-stratified fitness: compute ranking_accuracy per graph type, then
-    compute a weighted average that up-weights harder types.
+    Type-stratified fitness: compute ranking_correlation_fitness per graph type,
+    then compute a weighted average that up-weights harder types.
 
     Default weights: er=0.40, planted_partition=0.40, regular=0.20.
     Falls back to plain equal-weighted average when graph_type is not populated.
@@ -141,11 +197,11 @@ def stratified_ranking_accuracy(
     if type_weights is None:
         type_weights = _DEFAULT_TYPE_WEIGHTS
 
-    per_type = per_type_ranking_accuracy(tree, traces)
+    per_type = per_type_ranking_correlation(tree, traces)
     if not per_type:
         return 0.0
 
-    known = {k: v for k, v in per_type.items() if k in type_weights}
+    known   = {k: v for k, v in per_type.items() if k in type_weights}
     unknown = {k: v for k, v in per_type.items() if k not in type_weights}
 
     if not known:
@@ -155,6 +211,9 @@ def stratified_ranking_accuracy(
     remaining = 1.0 - assigned_weight
     unknown_weight_each = remaining / len(unknown) if unknown else 0.0
 
-    total = sum(type_weights[k] * v for k, v in known.items())
-    total += sum(unknown_weight_each * v for v in unknown.values())
-    return total
+    base = sum(type_weights[k] * v for k, v in known.items())
+    base += sum(unknown_weight_each * v for v in unknown.values())
+
+    # Small size penalty applied after stratification so it does not distort
+    # per-type averages.  Breaks ties in favour of smaller trees.
+    return base - 1e-5 * tree.size()

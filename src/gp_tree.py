@@ -390,9 +390,27 @@ ff_vertex_score(AdjList, ColorVarStructs, V, Score) :-
     Score is -Dom * 1000 + Deg.
 """
 
+# ff_select with no AssignedColors argument (trace variant uses ColorVarStructs directly)
+_FF_TRACE_BLOCK = """\
+
+% ─── first_fail selection heuristic (trace variant) ─────────────────────────
+% Select uncolored vertex with smallest domain; break ties by largest degree.
+% Signature matches search_ff which passes ColorVarStructs as third argument.
+
+ff_select(Uncolored, AdjList, ColorVarStructs, BestVertex) :-
+    maplist(ff_vertex_score(AdjList, ColorVarStructs), Uncolored, Scores),
+    pairs_keys_values(ScorePairs, Scores, Uncolored),
+    max_member(_-BestVertex, ScorePairs).
+
+ff_vertex_score(AdjList, ColorVarStructs, V, Score) :-
+    domain_size(ColorVarStructs, V, Dom),
+    degree(V, AdjList, Deg),
+    Score is -Dom * 1000 + Deg.
+"""
+
 
 def generate_ff_solver(template_path: str, output_path: str):
-    """Write a first_fail variant of the solver."""
+    """Write a first_fail variant of the solver (non-tracing)."""
     with open(template_path) as f:
         source = f.read()
 
@@ -407,3 +425,37 @@ def generate_ff_solver(template_path: str, output_path: str):
     with open(output_path, "w") as f:
         f.write(patched)
         f.write(_FF_BLOCK)
+
+
+def generate_ff_trace_solver(template_path: str, output_path: str):
+    """
+    Write a first_fail trace-enabled solver derived from solver_trace.ecl.
+
+    Patches the trace template (which uses search_dsatur / dsatur_select) to
+    use ff_select and renames the search predicate to search_ff so that both
+    can coexist if needed.  The resulting file emits the same TRACE/BACKTRACK/
+    RESULT protocol as solver_trace.ecl but selects vertices by first-fail.
+    """
+    with open(template_path) as f:
+        source = f.read()
+
+    # Replace the selection call inside search_dsatur.
+    # ff_select in the trace variant takes (Uncolored, AdjList, ColorVarStructs, Chosen)
+    # — no AssignedColors, because FF only needs domain sizes.
+    patched = source.replace(
+        "dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),",
+        "ff_select(Uncolored, AdjList, ColorVarStructs, Chosen),",
+    )
+    if patched == source:
+        raise RuntimeError(
+            "Could not find dsatur_select call site in trace template — patch failed"
+        )
+
+    # Rename all occurrences of search_dsatur( to search_ff( so the predicate
+    # and its recursive call and the solve_3color invocation all stay consistent.
+    patched = patched.replace("search_dsatur(", "search_ff(")
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w") as f:
+        f.write(patched)
+        f.write(_FF_TRACE_BLOCK)

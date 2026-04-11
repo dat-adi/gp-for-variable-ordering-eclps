@@ -7,8 +7,9 @@ ECLiPSe constraint solver.  Every subprocess call lives here.
 
 Key functions
 -------------
-collect_traces(corpus, eclipse_bin, solver_ecl, lookahead_k) -> list[GraphTrace]
-    Run DSATUR on each graph in corpus and record branch-point traces.
+collect_multi_heuristic_traces(corpus, eclipse_bin, solver_ecl, scratch_dir)
+    Run DSATUR and first-fail on each graph, compute subtree backtrack counts,
+    match states across heuristics, and return annotated GraphTrace objects.
 
 run_tree(tree, graphs, eclipse_bin, template, scratch_dir, tag) -> list[int]
     Run a GP tree as a heuristic on each graph; return BT counts.
@@ -20,6 +21,23 @@ run_first_fail(graphs, eclipse_bin, template, scratch_dir) -> list[int]
     Run first_fail heuristic; return BT counts.
 
 load_traces / save_traces — JSON persistence for GraphTrace objects.
+
+Trace format (v2)
+-----------------
+TRACE lines now include:
+  - Vertex IDs for each unchosen candidate: v(Vid, Deg, Sat, Dom)
+  - The cumulative backtrack count at the moment this branch was created
+
+Python computes subtree_bt(i) = bt_at_entry(next branch at depth <= depth_i)
+minus bt_at_entry(i).  For the deepest/last branches, the RESULT count is used.
+
+Cross-heuristic state matching
+-------------------------------
+After collecting DSATUR and first-fail traces, branch points at the same solver
+state (same graph + same uncolored vertex set) but with different chosen vertices
+are linked.  The DSATUR branch point gains a cross_heuristic_outcomes list of
+[vid, deg, sat, dom, subtree_bt] entries from the first-fail run, providing
+comparative ranking data for the fitness function.
 """
 from __future__ import annotations
 
@@ -32,7 +50,7 @@ from pathlib import Path
 from typing import Optional
 
 from src.graph_gen import graph_to_eclipse_terms
-from src.gp_tree import Node, generate_ecl_solver, generate_ff_solver
+from src.gp_tree import Node, generate_ecl_solver, generate_ff_solver, generate_ff_trace_solver
 
 
 # ─── Data structures ──────────────────────────────────────────────────────────
@@ -46,8 +64,14 @@ class BranchPoint:
     degree: float
     saturation: float
     domain_size: float
-    backtrack_within_k: bool = False
-    candidates: list = field(default_factory=list)   # [[deg, sat, dom], ...]
+    backtrack_within_k: bool = False          # legacy field, kept for compat
+    candidates: list = field(default_factory=list)    # [[deg, sat, dom], ...]
+    candidate_vids: list = field(default_factory=list) # vertex IDs parallel to candidates
+    bt_at_entry: int = 0                      # cumulative BT count at BP creation
+    subtree_bt: int = 0                       # backtracks inside this vertex's subtree
+    cross_heuristic_outcomes: list = field(default_factory=list)
+    # Each entry: [vid, deg, sat, dom, subtree_bt] — from another heuristic
+    # that chose vid at the same solver state (same uncolored vertex set).
 
 
 @dataclass
@@ -71,26 +95,31 @@ def _write_graph_fact_file(graph_id: int, graph: dict, path: str):
         f.write(f"graph_input({graph_id}, {n}, {edge_list}).\n")
 
 
-def _parse_trace_output(stdout: str, graph_id: int, lookahead_k: int = 5) -> GraphTrace:
+def _parse_trace_output(stdout: str, graph_id: int) -> GraphTrace:
     """
-    Parse ECLiPSe stdout into a GraphTrace.
-    Lines are either:
-      TRACE <graph_id> <depth> <vertex> f(<deg>,<sat>,<dom>) [<candidates>]
+    Parse ECLiPSe stdout (v2 format) into a GraphTrace.
+
+    Expected line formats:
+      TRACE <gid> <depth> <vertex> f(<deg>,<sat>,<dom>) [v(<vid>,<d>,<s>,<dom>),...] <bt_at_entry>
       BACKTRACK
-      RESULT <graph_id> <satisfiable> <n_backtracks>
+      RESULT <gid> <satisfiable|unsatisfiable> <n_backtracks>
+
+    subtree_bt is computed post-hoc from bt_at_entry values:
+      subtree_bt(i) = bt_at_entry(j) - bt_at_entry(i)
+    where j is the next branch point at depth <= depth_i.
+    For the last branch at each depth level, n_backtracks (from RESULT) is used.
     """
     branch_points: list[BranchPoint] = []
     satisfiable: Optional[bool] = None
     n_backtracks: int = 0
 
+    # Matches: TRACE <gid> <depth> <vertex> f(<deg>,<sat>,<dom>) [<candidates>] <bt_count>
     trace_re = re.compile(
-        r"^TRACE (\d+) (\d+) (\d+) f\(([\d.]+),\s*([\d.]+),\s*([\d.]+)\) (\[.*\])$"
+        r"^TRACE (\d+) (\d+) (\d+) f\(([\d.]+),\s*([\d.]+),\s*([\d.]+)\) (\[.*\]) (\d+)$"
     )
-    cand_re = re.compile(r"f\(([\d.]+),\s*([\d.]+),\s*([\d.]+)\)")
+    # Matches v(vid, deg, sat, dom) within the candidate list
+    cand_re = re.compile(r"v\((\d+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\)")
     result_re = re.compile(r"^RESULT (\d+) (\w+) (\d+)$")
-
-    event_sequence: list[str] = []
-    branch_event_indices: list[int] = []
 
     for line in stdout.splitlines():
         line = line.strip()
@@ -99,10 +128,12 @@ def _parse_trace_output(stdout: str, graph_id: int, lookahead_k: int = 5) -> Gra
 
         m = trace_re.match(line)
         if m:
-            candidates = [
-                [float(c.group(1)), float(c.group(2)), float(c.group(3))]
-                for c in cand_re.finditer(m.group(7))
-            ]
+            cands_raw = m.group(7)
+            cand_vids = []
+            candidates = []
+            for c in cand_re.finditer(cands_raw):
+                cand_vids.append(int(c.group(1)))
+                candidates.append([float(c.group(2)), float(c.group(3)), float(c.group(4))])
             bp = BranchPoint(
                 graph_id=int(m.group(1)),
                 depth=int(m.group(2)),
@@ -111,14 +142,10 @@ def _parse_trace_output(stdout: str, graph_id: int, lookahead_k: int = 5) -> Gra
                 saturation=float(m.group(5)),
                 domain_size=float(m.group(6)),
                 candidates=candidates,
+                candidate_vids=cand_vids,
+                bt_at_entry=int(m.group(8)),
             )
-            branch_event_indices.append(len(event_sequence))
-            event_sequence.append("branch")
             branch_points.append(bp)
-            continue
-
-        if line == "BACKTRACK":
-            event_sequence.append("backtrack")
             continue
 
         m = result_re.match(line)
@@ -126,9 +153,16 @@ def _parse_trace_output(stdout: str, graph_id: int, lookahead_k: int = 5) -> Gra
             satisfiable = m.group(2) == "satisfiable"
             n_backtracks = int(m.group(3))
 
-    for bp_idx, seq_pos in enumerate(branch_event_indices):
-        lookahead = event_sequence[seq_pos + 1 : seq_pos + 1 + lookahead_k]
-        branch_points[bp_idx].backtrack_within_k = "backtrack" in lookahead
+    # Compute subtree_bt for each branch point
+    for i, bp in enumerate(branch_points):
+        # Find next branch point at depth <= bp.depth
+        for j in range(i + 1, len(branch_points)):
+            if branch_points[j].depth <= bp.depth:
+                bp.subtree_bt = branch_points[j].bt_at_entry - bp.bt_at_entry
+                break
+        else:
+            # Last branch at this depth level — use the total BT count
+            bp.subtree_bt = max(0, n_backtracks - bp.bt_at_entry)
 
     return GraphTrace(
         graph_id=graph_id,
@@ -170,15 +204,14 @@ def _run_solver(
 # ─── Trace collection ─────────────────────────────────────────────────────────
 
 
-def run_solver_on_graph(
+def _run_trace_solver(
     graph_id: int,
     graph: dict,
     eclipse_bin: str,
     solver_ecl: str,
     timeout_sec: int = 30,
-    lookahead_k: int = 5,
 ) -> GraphTrace:
-    """Run DSATUR trace collection on a single graph."""
+    """Run a trace-enabled solver on a single graph and return a GraphTrace."""
     with tempfile.NamedTemporaryFile(suffix=".ecl", mode="w", delete=False) as tmp:
         tmp_path = tmp.name
     try:
@@ -191,14 +224,29 @@ def run_solver_on_graph(
         )
         stdout = proc.stdout
         if proc.returncode != 0 and not stdout.strip():
-            print(f"[WARN] graph {graph_id}: ECLiPSe exited {proc.returncode}, stderr: {proc.stderr[:300]}")
+            print(
+                f"[WARN] graph {graph_id}: ECLiPSe exited {proc.returncode}, "
+                f"stderr: {proc.stderr[:300]}"
+            )
     except subprocess.TimeoutExpired:
         print(f"[WARN] graph {graph_id}: solver timed out after {timeout_sec}s, skipping")
         return GraphTrace(graph_id=graph_id, satisfiable=None, n_backtracks=-1)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
-    return _parse_trace_output(stdout, graph_id, lookahead_k)
+    return _parse_trace_output(stdout, graph_id)
+
+
+# Keep backward-compatible alias used by collect_traces.py
+def run_solver_on_graph(
+    graph_id: int,
+    graph: dict,
+    eclipse_bin: str,
+    solver_ecl: str,
+    timeout_sec: int = 30,
+    lookahead_k: int = 5,   # ignored — kept for API compat
+) -> GraphTrace:
+    return _run_trace_solver(graph_id, graph, eclipse_bin, solver_ecl, timeout_sec)
 
 
 def collect_traces(
@@ -206,18 +254,126 @@ def collect_traces(
     eclipse_bin: str,
     solver_ecl: str,
     timeout_sec: int = 30,
-    lookahead_k: int = 5,
+    lookahead_k: int = 5,   # ignored — kept for API compat
 ) -> list[GraphTrace]:
-    """Run DSATUR on every graph in corpus and return branch-point traces."""
+    """Run DSATUR trace solver on every graph in corpus. Returns branch-point traces."""
     traces = []
     for i, graph in enumerate(corpus):
-        print(f"  Collecting trace {i+1}/{len(corpus)} (n={graph['n_vertices']}, m={graph['n_edges']})...")
-        trace = run_solver_on_graph(i, graph, eclipse_bin, solver_ecl, timeout_sec, lookahead_k)
+        print(f"  Collecting DSATUR trace {i+1}/{len(corpus)} "
+              f"(n={graph['n_vertices']}, m={graph['n_edges']})...")
+        trace = _run_trace_solver(i, graph, eclipse_bin, solver_ecl, timeout_sec)
         trace.graph_type = graph.get("graph_type")
         traces.append(trace)
-        status = "SAT" if trace.satisfiable is True else ("UNSAT" if trace.satisfiable is False else "TIMEOUT")
-        print(f"    -> {status}, {trace.n_backtracks} backtracks, {len(trace.branch_points)} branch points")
+        status = ("SAT" if trace.satisfiable is True
+                  else ("UNSAT" if trace.satisfiable is False else "TIMEOUT"))
+        print(f"    -> {status}, {trace.n_backtracks} BT, "
+              f"{len(trace.branch_points)} branch points")
     return traces
+
+
+def merge_multi_heuristic_traces(
+    primary_traces: list[GraphTrace],
+    secondary_traces: list[GraphTrace],
+) -> list[GraphTrace]:
+    """
+    Annotate primary_traces (DSATUR) with cross-heuristic outcomes from
+    secondary_traces (first-fail).
+
+    For each graph, a branch point in secondary_traces whose uncolored state
+    (= frozenset of chosen + all candidate vertices) matches one in primary_traces
+    AND chose a DIFFERENT vertex is recorded in BranchPoint.cross_heuristic_outcomes
+    as [vid, deg, sat, dom, subtree_bt].
+
+    Modifies primary_traces in-place and returns them.
+    """
+    secondary_by_id: dict[int, GraphTrace] = {t.graph_id: t for t in secondary_traces}
+    n_matched = 0
+
+    for ptrace in primary_traces:
+        strace = secondary_by_id.get(ptrace.graph_id)
+        if strace is None:
+            continue
+
+        # Build state → outcome map from secondary trace
+        # state_key = frozenset of all uncolored vertex IDs at this branch point
+        sec_state_map: dict[frozenset, tuple] = {}
+        for bp in strace.branch_points:
+            state = frozenset([bp.vertex] + bp.candidate_vids)
+            # If multiple secondary BPs hit the same state (shouldn't happen in DFS
+            # without restarts), keep the first one.
+            if state not in sec_state_map:
+                sec_state_map[state] = (
+                    bp.vertex,
+                    [bp.degree, bp.saturation, bp.domain_size],
+                    bp.subtree_bt,
+                )
+
+        # Annotate primary branch points
+        for bp in ptrace.branch_points:
+            state = frozenset([bp.vertex] + bp.candidate_vids)
+            if state not in sec_state_map:
+                continue
+            sec_vid, sec_feats, sec_subtree_bt = sec_state_map[state]
+            if sec_vid == bp.vertex:
+                # Same choice — no ranking information between heuristics
+                continue
+            # Different vertex chosen by secondary heuristic → genuine ranking pair
+            bp.cross_heuristic_outcomes.append(
+                [sec_vid] + sec_feats + [sec_subtree_bt]
+            )
+            n_matched += 1
+
+    return primary_traces, n_matched
+
+
+def collect_multi_heuristic_traces(
+    corpus: list[dict],
+    eclipse_bin: str,
+    solver_ecl: str,
+    scratch_dir: str,
+    timeout_sec: int = 60,
+) -> list[GraphTrace]:
+    """
+    Collect traces from DSATUR and first-fail on each graph, merge cross-heuristic
+    ranking data into the DSATUR traces, and return the annotated list.
+
+    Steps:
+      1. Run solver_ecl (DSATUR trace) on all graphs.
+      2. Generate and run a first-fail trace solver on all graphs.
+      3. Match branch-point states across heuristics and annotate DSATUR BPs.
+    """
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    ff_trace_path = str(Path(scratch_dir) / "solver_trace_ff.ecl")
+    generate_ff_trace_solver(solver_ecl, ff_trace_path)
+
+    print("  Running DSATUR trace...")
+    dsatur_traces: list[GraphTrace] = []
+    for i, graph in enumerate(corpus):
+        trace = _run_trace_solver(i, graph, eclipse_bin, solver_ecl, timeout_sec)
+        trace.graph_type = graph.get("graph_type")
+        dsatur_traces.append(trace)
+        status = ("SAT" if trace.satisfiable is True
+                  else ("UNSAT" if trace.satisfiable is False else "TIMEOUT"))
+        print(f"    [{i+1}/{len(corpus)}] DSATUR  {status}, {trace.n_backtracks:4d} BT, "
+              f"{len(trace.branch_points):3d} BPs")
+
+    print("  Running first-fail trace...")
+    ff_traces: list[GraphTrace] = []
+    for i, graph in enumerate(corpus):
+        trace = _run_trace_solver(i, graph, eclipse_bin, ff_trace_path, timeout_sec)
+        trace.graph_type = graph.get("graph_type")
+        ff_traces.append(trace)
+        status = ("SAT" if trace.satisfiable is True
+                  else ("UNSAT" if trace.satisfiable is False else "TIMEOUT"))
+        print(f"    [{i+1}/{len(corpus)}] FF      {status}, {trace.n_backtracks:4d} BT, "
+              f"{len(trace.branch_points):3d} BPs")
+
+    print("  Merging cross-heuristic outcomes...")
+    merged, n_matched = merge_multi_heuristic_traces(dsatur_traces, ff_traces)
+    total_bps = sum(len(t.branch_points) for t in merged)
+    print(f"  {n_matched} cross-heuristic matches out of {total_bps} total DSATUR BPs "
+          f"({100*n_matched/max(1,total_bps):.1f}%)")
+    return merged
 
 
 # ─── GP tree / baseline execution ────────────────────────────────────────────
@@ -277,12 +433,30 @@ def save_traces(traces: list[GraphTrace], output_path: str):
     print(f"Saved {len(traces)} traces -> {output_path}")
 
 
+def _bp_from_dict(d: dict) -> BranchPoint:
+    """Deserialize a BranchPoint, filling in v2 fields with safe defaults for old files."""
+    return BranchPoint(
+        graph_id=d["graph_id"],
+        depth=d["depth"],
+        vertex=d["vertex"],
+        degree=d["degree"],
+        saturation=d["saturation"],
+        domain_size=d["domain_size"],
+        backtrack_within_k=d.get("backtrack_within_k", False),
+        candidates=d.get("candidates", []),
+        candidate_vids=d.get("candidate_vids", []),
+        bt_at_entry=d.get("bt_at_entry", 0),
+        subtree_bt=d.get("subtree_bt", 0),
+        cross_heuristic_outcomes=d.get("cross_heuristic_outcomes", []),
+    )
+
+
 def load_traces(path: str) -> list[GraphTrace]:
     with open(path) as f:
         raw = json.load(f)
     traces = []
     for t in raw:
-        bps = [BranchPoint(**bp) for bp in t["branch_points"]]
+        bps = [_bp_from_dict(bp) for bp in t["branch_points"]]
         traces.append(GraphTrace(
             graph_id=t["graph_id"],
             satisfiable=t["satisfiable"],

@@ -21,16 +21,24 @@ include(Goal, [H|T], Result) :-
 % ─── Trace infrastructure ────────────────────────────────────────────────────
 % Trace entries are written to stdout as Prolog terms, one per line.
 % Python reads and parses these lines.
-% Format: trace(GraphId, Depth, ChosenVertex, Features, BacktrackOccurred).
-% BacktrackOccurred is filled in post-hoc by the Python collector.
+%
+% Format (v2 — subtree BT tracking):
+%   TRACE <GraphId> <Depth> <ChosenVertex> f(<Deg>,<Sat>,<Dom>) [v(<Vid>,<D>,<S>,<Dom>),...] <BtAtEntry>
+%   BACKTRACK
+%   RESULT <GraphId> <satisfiable|unsatisfiable> <NBacktracks>
+%
+% BtAtEntry is the global backtrack counter value at the moment this branch
+% point was created.  Python computes subtree_bt as:
+%   subtree_bt(i) = BtAtEntry(next branch at depth <= depth_i) - BtAtEntry(i)
+% For the last branch at each depth level, uses the RESULT backtrack count.
 
-:- dynamic trace_buffer/1.
 :- dynamic backtrack_count/1.
 
 backtrack_count(0).
 
-emit_trace_entry(GraphId, Depth, Vertex, Features, CandFeatures) :-
-    printf('TRACE %w %w %w %w %w%n', [GraphId, Depth, Vertex, Features, CandFeatures]),
+emit_trace_entry(GraphId, Depth, Vertex, Features, CandFeaturesWithVids, BtAtEntry) :-
+    printf('TRACE %w %w %w %w %w %w%n',
+           [GraphId, Depth, Vertex, Features, CandFeaturesWithVids, BtAtEntry]),
     flush(stdout).
 
 emit_backtrack :-
@@ -89,6 +97,11 @@ extract_features(V, AdjList, ColorVars, AssignedColors, f(Deg, Sat, DomSize)) :-
 % Helper for maplist/3: argument order with V and F last.
 extract_features_v(AdjList, ColorVars, AssignedColors, V, F) :-
     extract_features(V, AdjList, ColorVars, AssignedColors, F).
+
+% Helper that includes the vertex ID in the feature term: v(Vid, Deg, Sat, Dom).
+% Used for candidate emission so Python can do state-based matching.
+extract_features_with_vid(AdjList, ColorVars, AssignedColors, V, v(V, Deg, Sat, DomSize)) :-
+    extract_features(V, AdjList, ColorVars, AssignedColors, f(Deg, Sat, DomSize)).
 
 % ─── DSATUR variable selection ───────────────────────────────────────────────
 % Select uncolored vertex with highest saturation; break ties by degree.
@@ -149,8 +162,9 @@ search_dsatur(GraphId, Uncolored, AdjList, ColorVarStructs, VCPairs, Depth, Assi
     dsatur_select(Uncolored, AdjList, AssignedColors, Chosen),
     extract_features(Chosen, AdjList, ColorVarStructs, AssignedColors, Features),
     subtract(Uncolored, [Chosen], Unchosen),
-    maplist(extract_features_v(AdjList, ColorVarStructs, AssignedColors), Unchosen, UnchosFeatures),
-    emit_trace_entry(GraphId, Depth, Chosen, Features, UnchosFeatures),
+    maplist(extract_features_with_vid(AdjList, ColorVarStructs, AssignedColors), Unchosen, CandFeaturesWithVids),
+    backtrack_count(BtAtEntry),
+    emit_trace_entry(GraphId, Depth, Chosen, Features, CandFeaturesWithVids, BtAtEntry),
 
     member(Chosen-ChosenCV, VCPairs),
     indomain_counted(ChosenCV),

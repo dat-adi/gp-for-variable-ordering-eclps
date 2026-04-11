@@ -667,3 +667,307 @@ data/
 experiments/     exp_NNN/config.yaml + gp_stats.json  (per-run)
 models/          exp_NNN_rankK.json  (persistent model artifacts, tracked in git)
 ```
+
+---
+
+## Experiment 7 — First run on restructured codebase (exp_001, 2026-04-10)
+
+Evaluated on the new **60-graph holdout** (`data/holdout/n30.json`, 20 per type,
+seed=9999). Results are not directly comparable to Exp 2–6 which used a 12-graph
+benchmark.
+
+**Results:**
+
+| Method | Mean BT | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_partition | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| first_fail | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| **exp_001_r3** | **5.8** | **4** | **4** | **22** | **0** | **15.0** | **65.0** | **20.0** | **1.212** | **6.9** | **7.4** | **3.1** |
+| exp_001_r2 | 6.7 | 4 | 7 | 22 | 0 | 15.0 | 58.3 | 26.7 | 1.328 | 10.2 | 6.9 | 3.1 |
+| exp_001_r1 | 6.7 | 4 | 7 | 22 | 0 | 15.0 | 58.3 | 26.7 | 1.328 | 10.2 | 6.9 | 3.1 |
+
+**exp_001_r3 beats DSATUR on mean BT (5.8 vs 7.9, −27%) but loses on 20% of
+individual instances (ratio 1.212).**
+
+### Per-type breakdown
+
+- **Regular:** exp_001_r3 at 3.1 vs DSATUR 10.0 (−69%) — strong win across the
+  board, consistent with prior experiments where the GP exploits `sat`/`dom`
+  effectively when `deg` is uninformative.
+- **ER:** exp_001_r3 at 6.9 vs DSATUR 8.4 (−18%) — modest improvement; the phase-
+  transition hard instances remain the primary failure mode (P90 = 22 vs DSATUR 16).
+- **Planted-partition:** exp_001_r3 at 7.4 vs DSATUR 5.3 — **regression** on this
+  type. r1/r2 at 6.9 is also worse than DSATUR. The pairwise + BT-weighted fitness
+  did not generalise here as well as it did on the 12-graph benchmark in Exp 6.
+
+### Notes
+
+- exp_001_r3 (rank 3) outperforms r1 and r2 (rank 1/2) overall — a reminder that
+  surrogate rank does not reliably predict held-out BT rank.
+- The mean BT improvement is real but driven by large wins on regular graphs
+  (which have high DSATUR BT in this holdout) rather than broad generalisation.
+  The per-instance ratio of 1.212 (GP uses 21% more BT per graph on average)
+  confirms the win is concentrated, not spread uniformly.
+- The planted-partition regression relative to Exp 6 warrants investigation; the
+  60-graph holdout may surface harder planted instances than the 12-graph benchmark
+  previously used.
+
+---
+
+## Changes made (2026-04-10) — Subtree-backtrack ranking fitness + off-policy data collection
+
+### Motivation
+
+The previous `ranking_accuracy` fitness (v3: pairwise binary + BT-weighted) had
+two structural problems:
+
+1. **Surrogate gap**: the fitness uses a binary signal — did DSATUR's chosen
+   vertex lead to a backtrack in the next K events? — rather than measuring the
+   actual cost of the choice in the search tree.  A branch point where the wrong
+   vertex led to 30 extra backtracks gets the same unit weight as one where it led
+   to 1 extra backtrack.
+
+2. **Distributional mismatch**: all training data comes from DSATUR's on-policy
+   trajectory.  We never observe what would have happened if a different vertex had
+   been chosen — so the GP has no direct signal about which unchosen candidate
+   would have been better.
+
+### New trace format (v2) — `solver_trace.ecl`
+
+The ECLiPSe trace solver now emits:
+```
+TRACE <gid> <depth> <chosen_v> f(<deg>,<sat>,<dom>) [v(<vid>,<d>,<s>,<dom>),...] <bt_at_entry>
+```
+
+Two changes from v1:
+- **Vertex IDs in candidates**: each unchosen candidate is now `v(Vid, Deg, Sat, Dom)`
+  instead of `f(Deg, Sat, Dom)`, enabling Python to identify vertices across heuristic runs.
+- **BT count at entry**: `bt_at_entry` is the global backtrack counter value when
+  this branch point is created.  Python computes:
+  ```
+  subtree_bt(i) = bt_at_entry(next branch at depth ≤ depth_i) - bt_at_entry(i)
+  ```
+  using the RESULT count for the last branch at each depth level.  No ECLiPSe
+  control-flow changes needed — pure post-processing.
+
+**Backward compatibility:** old trace files (v1) cannot be used with the new
+fitness — run `collect_traces.py` to regenerate.
+
+### Multi-heuristic trace collection (`collect_traces.py`, `src/solver.py`)
+
+`collect_traces.py` now calls `collect_multi_heuristic_traces`, which:
+1. Runs `solver_trace.ecl` (DSATUR) on all training graphs.
+2. Generates and runs a first-fail trace solver (`solver_trace_ff.ecl`, built by
+   `generate_ff_trace_solver` in `gp_tree.py`) on the same graphs.
+3. Matches branch-point states across heuristics:
+   - State key = `frozenset({chosen_vertex} ∪ candidate_vertex_ids)` — the set of all
+     uncolored vertices at that decision point.
+   - When DSATUR and first-fail choose **different** vertices at the same state, this
+     yields a genuine pairwise ranking data point: two vertices, two subtree BT counts.
+   - The DSATUR `BranchPoint` records the first-fail outcome in
+     `cross_heuristic_outcomes: list[[vid, deg, sat, dom, subtree_bt]]`.
+
+New `BranchPoint` fields:
+| Field | Type | Description |
+|---|---|---|
+| `candidate_vids` | `list[int]` | Vertex IDs parallel to `candidates` |
+| `bt_at_entry` | `int` | Cumulative BT count when this BP was created |
+| `subtree_bt` | `int` | Backtracks inside this vertex's subtree |
+| `cross_heuristic_outcomes` | `list` | `[vid,deg,sat,dom,subtree_bt]` from first-fail at same state |
+
+### New fitness function (`src/fitness.py`)
+
+`ranking_correlation_fitness` (and `per_type_ranking_correlation`,
+`stratified_ranking_correlation`) replace all previous fitness functions.
+
+Two kinds of pairwise comparisons are accumulated per branch point:
+
+**DSATUR-internal** (always available):
+- `subtree_bt == 0` → chosen was perfect; reward `chosen_score > cand_score`, weight = `graph_bt_weight`
+- `subtree_bt >  0` → chosen was suboptimal; reward `cand_score >= chosen_score`, weight = `graph_bt_weight × subtree_bt`
+
+**Cross-heuristic** (when `cross_heuristic_outcomes` is non-empty):
+- Compares the DSATUR choice vs the first-fail choice at the same state.
+- Rewards the GP for ranking the lower-BT vertex higher.
+- Weight = `graph_bt_weight × max(1, |bt_dsatur - bt_ff|)`
+
+`graph_bt_weight = max(1.0, n_backtracks_of_graph)` as before.
+
+Combined fitness = `correct_weight / total_weight ∈ [0, 1]`.
+Baseline for random/degenerate trees ≈ 0.50.
+
+Stratification structure unchanged: `per_type_ranking_correlation` per graph type,
+then `stratified_ranking_correlation` = weighted average (er=0.40, planted=0.40,
+regular=0.20).
+
+### Config changes (`config.yaml`, `src/config.py`)
+
+- `fitness.backtrack_lookahead_k` **removed** (no longer used).
+- `fitness.trace_heuristics` **added**: `["dsatur", "first_fail"]` — controls which
+  heuristics are run during trace collection.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `solver_trace.ecl` | v2 trace format: add vid to candidates, add bt_at_entry |
+| `src/gp_tree.py` | Add `generate_ff_trace_solver` for first-fail tracing |
+| `src/solver.py` | New `BranchPoint` fields; `_parse_trace_output` for v2; `collect_multi_heuristic_traces`; `merge_multi_heuristic_traces`; `_bp_from_dict` with backward-compat defaults |
+| `src/fitness.py` | Full replacement: `ranking_correlation_fitness` + stratified variants |
+| `collect_traces.py` | Calls `collect_multi_heuristic_traces`; summary reports cross-heuristic match rate |
+| `config.yaml` | Remove `backtrack_lookahead_k`, add `trace_heuristics` |
+| `src/config.py` | `FitnessConfig`: replace `backtrack_lookahead_k` with `trace_heuristics` |
+| `train.py` | Import/call `stratified_ranking_correlation` and `per_type_ranking_correlation`; corpus path uses `n_vertices` from config |
+
+---
+
+## Experiment 8 — exp_002 (2026-04-10)
+
+**Results on 60-graph holdout:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| first_fail | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| exp_002_r3 | 28.3 | 11 | 31 | 76 | 0 | 15.0 | 18.3 | 66.7 | 7.389 | 44.9 | 37.1 | 3.0 |
+| exp_002_r2 | 28.3 | 11 | 31 | 76 | 0 | 15.0 | 18.3 | 66.7 | 7.389 | 44.9 | 37.1 | 3.0 |
+| exp_002_r1 | 28.3 | 11 | 31 | 76 | 0 | 15.0 | 18.3 | 66.7 | 7.389 | 44.9 | 37.1 | 3.0 |
+
+All three ranks are identical and 7× worse than DSATUR overall. Strong regression
+from exp_001 (5.8 → 28.3 mean BT). ER and planted-partition both catastrophic;
+only regular is competitive (3.0 vs DSATUR 10.0).
+
+### Root cause: constant-expression cheating in the pairwise fitness
+
+The GP evolved a size-1 constant node that achieves ≈0.984 surrogate fitness —
+higher than any discriminating tree. The bug is in `_accumulate_branch_point`:
+
+- BT-weighting gives `pair_weight = graph_bt × subtree_bt` to bad-decision
+  comparisons. Hard graphs (many BTs) contribute the most weight.
+- On those same hard graphs, almost every branch point has `subtree_bt > 0`.
+- For a constant tree (all scores equal), `cand_score >= chosen_score` is always
+  `True` — so the constant tree earns **100% credit** on every high-weight
+  bad-decision pair.
+- Good decisions (subtree_bt == 0) give 0% to the constant tree, but carry weight
+  = 1.0 each — negligible relative to the heavy bad-decision pairs.
+
+Net result: a constant expression naturally achieves ~97–98% pairwise accuracy by
+exploiting the asymmetry between the (unweighted) good-decision floor and the
+(heavily-weighted) bad-decision ceiling. Any discriminating tree that occasionally
+mis-ranks a candidate scores lower than the constant, so evolution converges to
+the constant. All three islands collapse to the same tree, hence identical r1/r2/r3.
+
+---
+
+## Bugfix: constant-expression guard in pairwise fitness (2026-04-10)
+
+### Change 1 — Variance check in `_accumulate_branch_point` (`src/fitness.py`)
+
+Before performing pairwise comparisons, collect all GP scores at the branch point
+(chosen + unchosen DSATUR candidates; chosen + cross-heuristic alternatives).
+
+If `max(scores) - min(scores) < 1e-6` (constant expression cannot discriminate):
+- `total` is still incremented by the normal pair weights.
+- `correct` is NOT incremented — zero credit regardless of decision type.
+
+This flips the constant tree's incentive: instead of scoring ≈0.98, it scores
+≈0.0 because it earns nothing from any branch point where it assigns identical
+scores (which is every branch point for a pure constant node).
+
+The check is per-section: DSATUR-internal candidates are checked together
+(one `constant` flag); cross-heuristic alternatives are checked per-pair
+(`constant_xh = abs(chosen_score - alt_score) < 1e-6`).
+
+### Change 2 — Size penalty in `stratified_ranking_correlation` (`src/fitness.py`)
+
+`return base - 1e-5 * tree.size()`
+
+Applied after the per-type weighted average so it does not distort stratification.
+This is a tie-breaker in favour of smaller trees; it is much weaker than the
+existing `parsimony_coeff=0.001` penalty in `_penalized_fitness` (train.py) and
+does not materially change the fitness landscape on its own.
+
+### Expected effect
+
+- Constant/near-constant trees: surrogate fitness drops from ~0.98 → ~0.0.
+- Discriminating trees: unaffected at branch points where scores vary; affected
+  only at branch points where the tree happens to assign equal scores.
+- Baseline for a random tree: ≈0.50 on discriminable branch points, 0.0 on
+  non-discriminable ones — average will be below 0.50.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `src/fitness.py` | Variance check in `_accumulate_branch_point`; size penalty in `stratified_ranking_correlation`; docstring baseline note updated |
+
+---
+
+## Experiment 9 — exp_003 (2026-04-10)
+
+**Fitness:** `ranking_correlation_fitness` with constant-expression guard (variance
+check in `_accumulate_branch_point`) and size penalty in
+`stratified_ranking_correlation`. Replaces the broken pairwise fitness from exp_002.
+
+**Results on 60-graph holdout (20 per type, n=30, seed=9999):**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| first_fail | 7.9 | 4 | 4 | 16 | 0 | 0.0 | 100.0 | 0.0 | 1.000 | 8.4 | 5.3 | 10.0 |
+| exp_003_r3 | 28.8 | 28 | 46 | 61 | 0 | 8.3 | 3.3 | 88.3 | 7.341 | 43.2 | 33.8 | 9.5 |
+| exp_003_r2 | 7.6 | 4 | 4 | 16 | 0 | 3.3 | 96.7 | 0.0 | 0.992 | 7.5 | 5.3 | 10.0 |
+| **exp_003_r1** | **6.8** | **4** | **7** | **13** | **0** | **6.7** | **88.3** | **5.0** | **0.983** | **6.0** | **4.5** | **10.0** |
+
+**exp_003_r1 beats DSATUR on mean BT (6.8 vs 7.9, −14%) with a BT ratio of 0.983.**
+
+### Key findings
+
+- **Constant-score cheating eliminated.** The variance guard successfully prevents
+  degenerate trees from achieving high surrogate fitness. exp_003_r2 and r1 produce
+  discriminating heuristics (ratio < 1.0), a clean break from exp_002's 7× regression.
+
+- **Modest but real improvement over DSATUR.** exp_003_r1 at 6.8 mean BT is the
+  first result with `ranking_correlation_fitness` to beat DSATUR. Gains are
+  concentrated on ER (6.0 vs 8.4, −29%) and planted-partition (4.5 vs 5.3, −15%);
+  regular is unchanged (10.0 each).
+
+- **Ties dominate (88.3%).** The GP matches DSATUR on nearly 9 out of 10 instances,
+  winning on only 4 graphs and losing on 3. The improvement is real but narrow.
+
+- **Short of prior best.** exp_003_r1 at 6.8 is worse than exp_001_r3 at 5.8 mean
+  BT (achieved with the simpler v3 pairwise fitness). The added complexity of
+  subtree-backtrack ranking does not compensate for the inherent noise and sparsity
+  of cross-heuristic preference signals.
+
+- **r3 collapsed.** exp_003_r3 (rank 3) is catastrophically bad (28.8 mean BT,
+  7.3× ratio) — a sign that at least one island still converged to a near-useless
+  tree despite the guard. r1 and r2 are competitive, suggesting two islands evolved
+  genuine heuristics while the third did not escape a local attractor.
+
+### Interpretation
+
+The ranking-correlation fitness is methodologically sound and avoids reward hacking,
+but the fundamental limitation remains the informational poverty of local vertex
+features (`sat`, `dom`, `deg`) on Erdős–Rényi phase-transition graphs. No surrogate
+refinement can extract discriminatory power that does not exist in the input.
+The evolved heuristic effectively mirrors DSATUR on most instances and offers only
+marginal gains on structured classes, reinforcing that offline symbolic regression
+over 1-hop features cannot robustly outperform human-designed heuristics on random
+graphs. Future progress requires either richer features or instance-specific
+adaptation.
+
+---
+
+## Next steps (2026-04-10)
+
+1. **Stability check** — Run 5 independent training seeds and report mean ± std BT
+   of the best individual from each. Determines whether the 6.8 result is stable or
+   a lucky draw.
+
+2. **Generalization test** — Evaluate the best n=30 trained tree on n=50 and n=100
+   holdout sets. This is the key generalization test promised in the proposal.
+
+3. **Simple linear baseline** — Add a `sat + 2*dom` fixed heuristic to check whether
+   GP's symbolic search is actually needed or whether a hand-tuned linear combination
+   can match it.

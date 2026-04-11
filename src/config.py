@@ -44,7 +44,7 @@ class TreeConfig:
 
 @dataclass
 class FitnessConfig:
-    backtrack_lookahead_k: int = 5
+    trace_heuristics: list = field(default_factory=lambda: ["dsatur", "first_fail"])
     type_weights: dict = field(
         default_factory=lambda: {"er": 0.40, "planted_partition": 0.40, "regular": 0.20}
     )
