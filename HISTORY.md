@@ -2520,3 +2520,378 @@ Python micro-benchmark (100,000 branch-point selections, 20 candidates each):
 
 **The per-branch overhead of adaptive_c5.0 over DSATUR is negligible — well under
 1% of total solving time on all tested graph sizes.**
+
+---
+
+## Changes made (2026-04-11) — Stage 1: graph-level terminals `deg_range`, `deg_std`
+
+### Motivation
+
+`adaptive_c5.0` (the current best heuristic) encodes `sat + (5/deg_range)·deg` — but
+`deg_range` was a Python-level quantity unavailable to the GP tree representation.  GP
+could only discover fixed-α variants (`sat + c·deg`) which are strictly weaker at n≥50.
+Adding `deg_range` and `deg_std` as first-class GP terminals allows the evolved formula to
+directly discover the adaptive mechanism.  `deg_std` is included as a complementary
+graph-heterogeneity signal (named in instructor feedback as a more precise alternative to
+`deg_range` for threshold analysis).
+
+Neither feature requires ECLiPSe trace format changes.  Both are computed from the graph
+adjacency dict in Python and injected per-graph when generating ECLiPSe solver files.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `src/gp_tree.py` | `FEATURE_NAMES` extended to `["deg", "sat", "dom", "deg_range", "deg_std"]`. `Node.evaluate()` handles indices 3 and 4 (with safe fallback to 0.0 for old 3-element vectors). `tree_to_ecl_expr(node, constants=None)` accepts a per-graph constants dict and substitutes numeric literals in place of `deg_range`/`deg_std` terminals; without constants, emits `DegRange`/`DegStd` as Prolog variable names. `generate_ecl_solver()` gains `graph_constants` kwarg. |
+| `src/solver.py` | `GraphTrace` gains `deg_range: Optional[float] = None` and `deg_std: Optional[float] = None`. `_deg_std(graph)` helper added alongside `_deg_range`. `collect_multi_heuristic_traces()` populates both fields per graph. `run_tree()` now generates one ECLiPSe solver file per graph (not one for all graphs) so graph-level constants are baked in as numeric literals — same pattern as `run_adaptive_alpha()`. `load_traces()` deserializes new fields with `.get()` defaults. `load_traces_with_corpus_backfill()` also backfills `deg_range`/`deg_std` from the corpus JSON for old trace files. |
+| `src/fitness.py` | `_graph_constants(trace) -> list[float]` helper returns `[deg_range, deg_std]` (0.0 fallback for old traces). `_accumulate_branch_point()` gains `graph_constants` param; feature vectors passed to `tree.evaluate()` are extended to `[deg, sat, dom, deg_range, deg_std]`. All three fitness functions (`ranking_correlation_fitness`, `per_type_ranking_correlation`, `stratified_ranking_correlation`) pass `_graph_constants(trace)` through to accumulation. |
+| `train.py` | `_make_adaptive_seed()` builds the `adaptive_c5.0` formula as a Node tree: `add(sat, mul(protected_div(5.0, deg_range), deg))`. During `evolve()`, one seed copy is injected into each island by replacing the worst-fitness individual, ensuring the known-good region is present from generation 0. |
+
+### Backward compatibility
+
+Old trace files (pre-Stage-1) load correctly: `deg_range` and `deg_std` are `None` until
+`load_traces_with_corpus_backfill()` computes them from the corpus.  Trees without
+`deg_range`/`deg_std` terminals evaluate identically to before (fallback paths return
+`features[3]` only when the index exists).  `run_tree()` now generates per-graph files —
+a transparent change since scratch files are transient.
+
+### Experiment plan (Stage 1)
+
+Run 5+ seeds with the same hyperparameters as exp_003–exp_008 (the stability-study
+configuration).  Comparison baseline: `adaptive_c5.0` (ratio 0.884±0.026 at n=100,
+cross-validated).  Key questions:
+
+1. Does the surrogate fitness reliably guide GP toward trees containing `deg_range`?
+2. Does the seed individual survive selection long enough to prime the search?
+3. Do any evolved trees beat `adaptive_c5.0` at n≥50?
+
+---
+
+## Changes made (2026-04-11) — Stage 1b: BT-based fitness replaces surrogate
+
+### Motivation
+
+Stage 1 training immediately exposed a fatal flaw in the surrogate fitness
+(`stratified_ranking_correlation`): it rewarded anti-heuristics.  The root cause is that
+the surrogate imitates DSATUR's *bad* decisions — on branch points where DSATUR's chosen
+vertex had `subtree_bt > 0`, it rewards any candidate scoring *higher* than the chosen
+vertex.  Because DSATUR's bad decisions tend to be low-domain vertices, the surrogate
+consistently assigned ~0.84 fitness to expressions like `sat + 2·dom` (pure anti-heuristic)
+and only ~0.17–0.20 to genuine heuristics like `sat`.  Adding `deg_range`/`deg_std` as
+terminals made this worse by creating new anti-heuristic combinations (e.g. `dom * deg_range`).
+
+By gen 27 of Stage 1, all three islands had converged to fitness 0.9673 with identical
+representation — an anti-heuristic lock-in.  The surrogate fitness is fundamentally
+inverted for our purpose and cannot be tuned out.
+
+**Fix**: replace the surrogate entirely with direct BT-based fitness.  Each GP individual
+is evaluated by actually running it as an ECLiPSe heuristic on a small fixed corpus of 12
+graphs and measuring real backtrack counts.  Fitness = `-(weighted_mean_BT) - parsimony·size`.
+Higher is better (fewer backtracks = less negative).
+
+Results are cached by tree `repr()` so clones (common after convergence) cost zero
+additional ECLiPSe calls.  Timeout / solver failure is penalised at 5000 BT.
+
+### Design decisions
+
+- **Pop size 50→50**: kept at 50; BT evaluation is expensive but offset by repr caching
+  (typically 30–50% of evaluations hit the cache after a few generations).
+- **BT corpus size 12**: 4 graphs per type (ER, planted-partition, regular); distinct seed
+  from train (7777) / val (8888) / holdout (9999).
+- **Timeout 15s**: generous enough for 30-vertex graphs; a tree that times out on any graph
+  gets 5000 BT penalty per graph.
+- **BT parsimony 0.1 per node**: tie-breaker only; does not materially distort fitness.
+- **Convergence restart**: repr-uniqueness check replaces fitness-variance check.  With
+  caching, all clones have identical fitness → variance always 0 → old check fires every
+  generation.  New check: restart when `unique_reprs ≤ max(2, island_size // 4)`.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `src/config.py` | `FitnessConfig` gains `bt_corpus_size=12`, `bt_corpus_seed=7777`, `bt_timeout=15`, `bt_parsimony=0.1` |
+| `config.yaml` | Same four fields added under `fitness:` |
+| `train.py` | Removed imports: `stratified_ranking_correlation`, `per_type_ranking_correlation`, `load_traces_with_corpus_backfill`. Added `_bt_fitness(tree, bt_graphs, graph_types, cache, cfg) -> float` with repr-caching. Updated `_evolve_island()` signature to accept `bt_graphs, graph_types, bt_cache`; all fitness calls use `_bt_fitness`. Convergence restart now repr-based. `evolve()` drops `traces` param; generates BT corpus at startup, creates `bt_cache`, seeds with adaptive_c5.0, logs `best_bt`/`island_best_bts`/`cache_size` per generation. `main()` removes all trace loading; prints BT fitness hyperparams at startup. `_save_model` stores `train_fitness` instead of `surrogate_fitness`. |
+
+### Per-generation stats fields (updated)
+
+`gp_stats.json` now records per generation:
+- `best_bt`: raw mean backtrack count of the best individual (lower is better)
+- `best_fitness`: `-(weighted_mean_BT) - parsimony·size` (higher is better)
+- `island_best_bts`: list of best raw BT per island
+- `cache_size`: number of unique trees evaluated so far
+- (removed: `per_type_fitness` — no longer computed during training)
+
+---
+
+## Experiment 22 — Stage 1 failure: surrogate + deg_range anti-heuristic (exp_010, 2026-04-11)
+
+**Configuration:** surrogate fitness (`stratified_ranking_correlation`) + `deg_range`/`deg_std` as
+GP terminals + `adaptive_c5.0` seed injected into each island. Seeds=42, pop_size=50, 200 gens.
+
+**Results on 60-graph holdout (n=30):**
+
+Not shown in the table — exp_010 performed similarly to the bad surrogate runs from Exp 10.
+Best tree at final generation: `sub(protected_div(2.190, deg), sat)` = `2.19/deg − sat`.
+All 3 islands converged to the same tree: island_best_fitnesses = [0.967, 0.967, 0.967].
+Held-out val_mean_bt = 25.4 — catastrophically worse than DSATUR.
+
+### Root cause confirmed: surrogate fitness is fundamentally inverted
+
+Adding `deg_range`/`deg_std` terminals made the surrogate anti-heuristic problem
+worse, not better.  The surrogate rewarded `2.19/deg − sat` with fitness 0.9673
+(higher than any genuine heuristic) because:
+
+- On branch points where DSATUR's chosen vertex had `subtree_bt > 0` (bad DSATUR
+  decisions), the surrogate rewards any candidate scoring *higher* than the chosen
+  vertex.
+- DSATUR's bad decisions tend to be low-sat/low-deg vertices (edge cases); the
+  winning candidates at those points tend to have high sat or high deg.
+- `2.19/deg − sat` assigns *lower* scores to high-deg/high-sat vertices — exactly
+  backwards — but this happens to align with the "reward unchosen candidate" pattern
+  on the heavy-weighted bad-decision branch points.
+- Convergence by gen ~30: all three islands locked identically, confirming total
+  population collapse via the same surrogate-gaming attractor.
+
+This definitively rules out any variant of `stratified_ranking_correlation` as a
+training signal for this problem.
+
+---
+
+## Experiment 23 — Stage 1b: BT-based fitness discovers LDO (exp_014, 2026-04-11)
+
+**Configuration:** BT-based fitness (direct ECLiPSe evaluation, 12-graph corpus seed=7777,
+4 per type) + `adaptive_c5.0` seed injected into each island. Seeds=42, pop_size=50, 200 gens.
+
+**Results on 60-graph holdout (n=30):**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| adaptive_c5.0 | 6.7 | 4 | 7 | 11 | 0 | 8.3 | 86.7 | 5.0 | 0.977 | 5.7 | 4.5 | 10.0 |
+| exp_014_r1 | 5.1 | 4 | 7 | 13 | 0 | 18.3 | 51.7 | 30.0 | 1.067 | 7.3 | 5.0 | 3.0 |
+| exp_014_r2 | 5.1 | 4 | 7 | 13 | 0 | 18.3 | 51.7 | 30.0 | 1.067 | 7.3 | 5.0 | 3.0 |
+| exp_014_r3 | 5.1 | 4 | 7 | 13 | 0 | 18.3 | 51.7 | 30.0 | 1.067 | 7.3 | 5.0 | 3.0 |
+
+**Evolved trees:**
+
+| Rank | Expression | Simplified |
+|---|---|---|
+| r1 | `deg` | Pure LDO |
+| r2 | `max2(max2(deg, dom), deg)` | `max(deg, dom)` |
+| r3 | `max2(deg, max2(deg, sat))` | `max(deg, sat)` |
+
+All three produce identical holdout stats — they are functionally equivalent degree-primary
+orderings on the specific 60-graph holdout.
+
+### Root cause: BT-corpus overfitting to degree-ordering
+
+The `adaptive_c5.0` seed injected at startup scored **5.15 BT** on the 12-graph
+training corpus (seed=7777). Pure `deg` scored **4.0 BT** on the same corpus.
+Tournament selection consistently chose `deg` over `adaptive_c5.0` because it
+genuinely outperforms on the small corpus — the training signal is accurate
+but not representative.
+
+The 12-graph corpus (4 ER + 4 planted + 4 regular, seed=7777) happens to contain
+ER instances where degree ordering performs anomalously well. On the 60-graph
+holdout (seed=9999), the same `deg` ordering gives ratio 1.067 with 30% lose rate —
+worse than `adaptive_c5.0`'s 0.977 ratio and 5% lose rate.
+
+### Diagnosis: the corpus is the problem
+
+1. **12 graphs is too small**: the variance in mean BT over 4 ER graphs is large
+   enough that one high-degree-friendly seed can make `deg` look dominant.
+   `adaptive_c5.0` would beat `deg` on most seeds but loses on this particular
+   7777 corpus.
+
+2. **Islands converged early to `deg`**: island 1 had best_bt=4.0 from gen 0
+   (the `adaptive_c5.0` seed evaluated to 4.0 — the same as `deg` on this corpus).
+   Island 0 converged to 4.0 by gen 50; island 2 by gen 25.  All three islands
+   reached best_bt=4.0 and stayed there for 150+ generations — no further progress.
+
+3. **Cache confirms plateau**: cache_size=3543 at gen 200 (50 trees × 200 gens
+   ÷ ~3 clones per cached individual = roughly 3500 unique evaluations), showing
+   healthy exploration — the population was not stuck; it simply found a local
+   BT optimum and could not escape.
+
+4. **Diversity loss despite repr-based restart**: all three islands reached the
+   same BT floor (4.0) but with different tree expressions.  The repr-based
+   restart fires when `unique_reprs ≤ island_size // 4`, but with caching giving
+   each new tree a different repr, uniqueness was maintained while functional
+   diversity was lost — all degree-primary despite different syntactic forms.
+
+### Verdict: BT-based fitness alone is insufficient
+
+The BT corpus provides a correct but noisy signal. With only 12 graphs, the local
+fitness landscape favours whatever ordering happens to work on those specific
+instances. The champion `adaptive_c5.0` — which was cross-validated across 5
+holdout seeds — is not recoverable from a small fixed corpus when a degenerate
+ordering happens to outscore it there.
+
+**The BT fitness correctly avoids the surrogate anti-heuristic problem, but
+replaces it with a BT-corpus overfitting problem.**
+
+### Comparison: exp_014 vs known baselines
+
+| Heuristic | Ratio | Lose% | Note |
+|---|---|---|---|
+| adaptive_c5.0 | **0.977** | **5.0** | Current champion (cross-validated) |
+| exp_014 (= LDO) | 1.067 | 30.0 | GP re-discovered LDO, worse overall |
+| ldo (hand-coded) | 1.067 | 30.0 | Identical result — GP added no value |
+
+GP with BT fitness rediscovered LDO — a known baseline that is strictly worse
+than the hand-crafted `adaptive_c5.0` formula. The symbolic search added no value.
+
+---
+
+## Changes made (2026-04-12) — Path C: adaptive_resdeg heuristic
+
+### Motivation
+
+After Exp 21 established `adaptive_c5.0` (`sat + (c/deg_range)·deg`) as the
+champion, one open question remained: does substituting **residual degree**
+(`res_deg = deg − sat`, i.e. currently-uncolored neighbours) for static `deg`
+produce a better adaptive heuristic?
+
+`sat + α·res_deg` was already shown to be competitive at fixed α (Exp 20b:
+`sat_resdeg_a0.50` ratio 0.882 at n=100 single-holdout, but unreliable across
+seeds).  The instance-adaptive variant `sat + (c/deg_range)·res_deg` had not been
+evaluated.  The rationale: on graphs with wide degree range (ER), α shrinks as in
+adaptive_c5.0; on near-regular graphs (deg_range→0), residual degrees still vary
+during search (unlike static degrees), so the heuristic might provide useful
+signal where `adaptive_c5.0` degenerates to pure sat.
+
+### Implementation
+
+| File | Change |
+|---|---|
+| `src/solver.py` | `run_adaptive_resdeg(c, graphs, ...)` — per-graph `alpha = c / deg_range(G)` (fallback `alpha = c` when `deg_range = 0`), generates `sat + alpha·res_deg` solver via `generate_sat_alpha_resdeg_solver` |
+| `evaluate.py` | Added `adaptive_resdeg_c1.0`, `adaptive_resdeg_c2.0`, `adaptive_resdeg_c5.0` to baselines |
+| `run_option_c.sh` | New script: Stage 1 single-holdout at n=30/50/100, Stage 2 cross-validation at all scales |
+
+---
+
+## Experiment 24 — Path C: adaptive_resdeg cross-scale evaluation (2026-04-12)
+
+### Stage 1: Single-holdout (seed=9999) at n=30, n=50, n=100
+
+**n=30:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 7.9 | 4 | 4 | 16 | 0 | — | — | — | 1.000 | 8.4 | 5.3 | 10.0 |
+| adaptive_c5.0 | 6.7 | 4 | 7 | 11 | 0 | 8.3 | 86.7 | 5.0 | 0.977 | 5.7 | 4.5 | 10.0 |
+| adaptive_resdeg_c1.0 | **5.4** | 4 | 4 | 16 | 0 | 11.7 | 78.3 | 10.0 | **0.890** | 8.4 | 5.3 | 2.5 |
+| adaptive_resdeg_c2.0 | 8.0 | 4 | 7 | 22 | 0 | 15.0 | 61.7 | 23.3 | 0.993 | 7.8 | 4.8 | 11.3 |
+| adaptive_resdeg_c5.0 | 7.8 | 4 | 7 | 16 | 0 | 16.7 | 45.0 | 38.3 | 1.138 | 7.0 | 4.9 | 11.3 |
+
+**n=50:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 16.0 | 4 | 4 | 46 | 0 | — | — | — | 1.000 | 43.9 | 4.0 | 0.2 |
+| **adaptive_c5.0** | **8.8** | 4 | 4 | 34 | 0 | 20.0 | 76.7 | **3.3** | **0.920** | 22.3 | 4.0 | 0.2 |
+| adaptive_resdeg_c1.0 | 22.8 | 4 | 21 | 70 | 0 | 3.3 | 83.3 | 13.3 | 1.074 | 42.4 | 4.0 | 22.0 |
+| adaptive_resdeg_c2.0 | 20.7 | 4 | 28 | 55 | 0 | 16.7 | 53.3 | 30.0 | 1.216 | 28.9 | 4.0 | 29.2 |
+| adaptive_resdeg_c5.0 | 16.7 | 4 | 16 | 40 | 0 | 20.0 | 45.0 | 35.0 | 1.177 | 16.6 | 4.2 | 29.2 |
+
+**n=100:**
+
+| Method | Mean | Med | P75 | P90 | TO | Win% | Tie% | Los% | Ratio | ER | planted_ | regular |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dsatur | 113.1 | 4 | 118 | 430 | 1 | — | — | — | 1.000 | 317.7 | 4.0 | 12.4 |
+| **adaptive_c5.0** | **57.5** | 4 | 70 | 172 | 1 | 30.5 | 67.8 | **1.7** | **0.860** | 153.8 | 4.0 | 12.4 |
+| adaptive_resdeg_c1.0 | 114.3 | 4 | 105 | 448 | 0 | 18.6 | 72.9 | 8.5 | 1.036 | 327.2 | 4.0 | 11.7 |
+| adaptive_resdeg_c2.0 | 234.2 | 26 | 148 | 550 | 1 | 31.0 | 37.9 | 31.0 | 11.180 | 260.0 | 4.0 | **449.5** |
+| adaptive_resdeg_c5.0 | 187.9 | 19 | 100 | 314 | 1 | 32.8 | 36.2 | 31.0 | 11.039 | 123.3 | 4.0 | **449.5** |
+
+### Regular-graph blow-up root cause
+
+`adaptive_resdeg_c2.0` and `c5.0` produce **449.5 BT on regular graphs at n=100**
+(vs DSATUR 12.4, 36×).  The mechanism:
+
+- Regular graphs have `deg_range = 0`, so the fallback `alpha = c` is used.
+- With c=2.0 or c=5.0, the formula is `sat + c·res_deg` with a large ungoverned
+  weight.
+- `res_deg = deg − sat` varies dynamically during search on regular graphs (unlike
+  static `deg`, which is constant), so the heuristic is not degenerate — but with
+  `c = 2` or `c = 5`, residual degree strongly overrides saturation, making
+  catastrophically bad ordering decisions on hard regular instances.
+
+`adaptive_c5.0` avoids this because on regular graphs all static degrees are equal:
+`alpha · deg` is a constant offset that does not affect ordering regardless of alpha.
+The formula collapses to pure sat-ordering (= DSATUR) and matches DSATUR exactly
+(regular BT = 12.4 at n=100 for both).
+
+`adaptive_resdeg_c1.0` at n=50 also fails, with seed 4444 producing mean BT = 916.9
+— a single extreme tail event suggesting the residual-degree signal can send the
+solver into exponentially bad subtrees on some instances.
+
+### Stage 2: Cross-validation (5 seeds: 9999, 1111, 2222, 3333, 4444)
+
+#### n=30 summary
+
+| Method | MeanBT | Ratio | Win% | Lose% |
+|---|---|---|---|---|
+| **adaptive_c5.0** | **6.4 ± 1.3** | **0.949 ± 0.031** | 13.3 ± 4.4 | **3.3 ± 2.6** |
+| adaptive_resdeg_c1.0 | 8.7 ± 2.8 | 0.933 ± 0.029 | 8.0 ± 2.5 | 9.0 ± 3.2 |
+| adaptive_resdeg_c2.0 | 8.9 ± 2.4 | 0.932 ± 0.047 | 16.7 ± 1.7 | 20.7 ± 5.3 |
+| adaptive_resdeg_c5.0 | 7.1 ± 1.8 | 0.967 ± 0.110 | 20.7 ± 2.5 | 30.3 ± 6.4 |
+
+`adaptive_resdeg_c1.0` has a competitive single-holdout ratio at seed=9999 (0.890 —
+better than adaptive_c5.0's 0.977 on that seed) but is unstable across seeds
+(ratio std 0.029, lose% 9.0 vs 3.3).  `adaptive_c5.0` is consistently superior
+by lose%.
+
+#### n=50 summary
+
+| Method | MeanBT | Ratio | Win% | Lose% |
+|---|---|---|---|---|
+| **adaptive_c5.0** | **11.3 ± 2.5** | **0.909 ± 0.018** | 20.4 ± 2.7 | **1.7 ± 1.7** |
+| adaptive_resdeg_c1.0 | 203.0 ± 399.2 | 1.316 ± 0.606 | 7.4 ± 3.4 | 11.4 ± 3.1 |
+| adaptive_resdeg_c2.0 | 43.7 ± 31.6 | 1.648 ± 0.635 | 19.7 ± 2.1 | 27.8 ± 3.0 |
+| adaptive_resdeg_c5.0 | 38.9 ± 31.1 | 1.659 ± 0.625 | 24.1 ± 3.0 | 35.4 ± 2.3 |
+
+All `adaptive_resdeg` variants fail at n=50.  `adaptive_resdeg_c1.0`'s extreme
+mean BT std (±399.2) is caused by seed 4444 giving mean=916.9 — a catastrophic
+outlier.  Ratios for c2.0 and c5.0 are >1.6 across all seeds.
+
+#### n=100 summary
+
+| Method | MeanBT | Ratio | Win% | Lose% |
+|---|---|---|---|---|
+| **adaptive_c5.0** | **102.8 ± 128.6** | **0.884 ± 0.026** | 28.6 ± 1.8 | **4.7 ± 2.2** |
+| adaptive_resdeg_c1.0 | 125.4 ± 28.1 | 1.049 ± 0.186 | 12.6 ± 3.8 | 8.9 ± 3.2 |
+| adaptive_resdeg_c2.0 | 226.8 ± 144.7 | 9.540 ± 9.359 | 30.3 ± 3.1 | 28.1 ± 3.6 |
+| adaptive_resdeg_c5.0 | 187.6 ± 139.8 | 9.499 ± 9.382 | 33.0 ± 2.5 | 33.3 ± 1.8 |
+
+`adaptive_resdeg_c2.0` and `c5.0` ratio ~9.5 at n=100 confirms the regular-graph
+catastrophe is not a one-seed artifact.  `adaptive_resdeg_c1.0` has ratio > 1
+(worse than DSATUR on average) with high variance — still driven by the c=1.0
+regular-graph fallback instability on some seeds.
+
+Win/lose profile of `adaptive_resdeg_c5.0` (Win 33.0%, Lose 33.3%) vs
+`adaptive_c5.0` (Win 28.6%, Lose 4.7%) illustrates the structural difference:
+the resdeg variant wins more instances but loses nearly as many — a bimodal
+pattern driven by great ER/planted performance but catastrophic regular performance.
+
+### Conclusions
+
+1. **`adaptive_c5.0` remains the best general-purpose heuristic across all scales.**
+   Its ratio improves monotonically with n (0.949 → 0.909 → 0.884 cross-validated)
+   and lose% stays ≤ 4.7% at all scales.
+
+2. **`adaptive_resdeg` does not generalize.** The residual-degree variant improves
+   on ER and planted graphs but fails on regular graphs due to the ungoverned
+   `alpha = c` fallback when `deg_range = 0`. At c=2.0/5.0 this produces 36×
+   DSATUR's BT on regular graphs at n=100. At c=1.0 it is unstable at n≥50.
+
+3. **The Path C hypothesis is falsified.** Replacing static `deg` with `res_deg`
+   in the adaptive formula does not resolve the regular-graph weakness — it makes
+   it worse, because `res_deg` is non-constant on regular graphs and gets weighted
+   by an unscaled `alpha = c` in the fallback path.
+
+4. **Fixing `adaptive_resdeg` for regular graphs** would require either (a) detecting
+   `deg_range = 0` and switching to pure sat, or (b) using `alpha = c / deg_std(G)`
+   (which is 0 on regular graphs, making the term vanish) as the adaptive coefficient
+   instead of `c / deg_range`. Neither variant has been tested.

@@ -1,0 +1,90 @@
+{
+  "experiment_id": "exp_010",
+  "rank": 3,
+  "tree_repr": "sub(sub(sub(sub(protected_div(2.577, deg), sat), sat), -1.344), protected_div(protected_div(2.147, deg), deg))",
+  "tree_size": 15,
+  "surrogate_fitness": 0.9572677724016971,
+  "val_mean_bt": 477.4,
+  "tree": {
+    "op": "sub",
+    "const_val": null,
+    "children": [
+      {
+        "op": "sub",
+        "const_val": null,
+        "children": [
+          {
+            "op": "sub",
+            "const_val": null,
+            "children": [
+              {
+                "op": "sub",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "protected_div",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "__const__",
+                        "const_val": 2.5769091146974916,
+                        "children": []
+                      },
+                      {
+                        "op": "deg",
+                        "const_val": null,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "op": "sat",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "sat",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "op": "__const__",
+            "const_val": -1.3437126781510491,
+            "children": []
+          }
+        ]
+      },
+      {
+        "op": "protected_div",
+        "const_val": null,
+        "children": [
+          {
+            "op": "protected_div",
+            "const_val": null,
+            "children": [
+              {
+                "op": "__const__",
+                "const_val": 2.1469167300842606,
+                "children": []
+              },
+              {
+                "op": "deg",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "op": "deg",
+            "const_val": null,
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

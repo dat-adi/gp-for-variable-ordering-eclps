@@ -53,6 +53,23 @@ _DEFAULT_TYPE_WEIGHTS = {
 }
 
 
+# ─── Graph-level constant helpers ────────────────────────────────────────────
+
+
+def _graph_constants(trace) -> list[float]:
+    """
+    Return the graph-level constant feature values for a trace.
+
+    These are appended to each per-vertex feature vector so that GP terminals
+    deg_range and deg_std can access them at indices 3 and 4.  Falls back to
+    0.0 when the trace predates these fields (old serialized trace files).
+    """
+    return [
+        trace.deg_range if trace.deg_range is not None else 0.0,
+        trace.deg_std if trace.deg_std is not None else 0.0,
+    ]
+
+
 # ─── Pairwise ranking helpers ─────────────────────────────────────────────────
 
 
@@ -62,6 +79,7 @@ def _accumulate_branch_point(
     graph_weight: float,
     correct: float,
     total: float,
+    graph_constants: list = None,
 ) -> tuple[float, float]:
     """
     Accumulate weighted pairwise ranking scores for a single branch point.
@@ -85,11 +103,12 @@ def _accumulate_branch_point(
       constant trees from collecting spurious 100% credit on high-weight
       bad-decision branch points.
     """
-    chosen_score = tree.evaluate([bp.degree, bp.saturation, bp.domain_size])
+    gc = graph_constants or []
+    chosen_score = tree.evaluate([bp.degree, bp.saturation, bp.domain_size] + gc)
 
     # ── DSATUR-internal comparisons ───────────────────────────────────────────
     if bp.candidates:
-        cand_scores = [tree.evaluate(c) for c in bp.candidates]
+        cand_scores = [tree.evaluate(c + gc) for c in bp.candidates]
         all_scores = [chosen_score] + cand_scores
         constant = (max(all_scores) - min(all_scores)) < 1e-6
 
@@ -111,7 +130,7 @@ def _accumulate_branch_point(
     # ── Cross-heuristic comparisons ───────────────────────────────────────────
     for alt_entry in bp.cross_heuristic_outcomes:
         # alt_entry = [vid, deg, sat, dom, subtree_bt]
-        alt_feats = alt_entry[1:4]
+        alt_feats = alt_entry[1:4] + gc
         alt_subtree_bt = alt_entry[4]
         alt_score = tree.evaluate(alt_feats)
 
@@ -152,8 +171,9 @@ def ranking_correlation_fitness(tree, traces: list[GraphTrace]) -> float:
     correct = total = 0.0
     for trace in traces:
         weight = max(1.0, float(trace.n_backtracks))
+        gc = _graph_constants(trace)
         for bp in trace.branch_points:
-            correct, total = _accumulate_branch_point(tree, bp, weight, correct, total)
+            correct, total = _accumulate_branch_point(tree, bp, weight, correct, total, gc)
     return correct / total if total > 0 else 0.0
 
 
@@ -172,9 +192,10 @@ def per_type_ranking_correlation(tree, traces: list[GraphTrace]) -> dict[str, fl
     for trace in traces:
         gtype = trace.graph_type or "unknown"
         weight = max(1.0, float(trace.n_backtracks))
+        gc = _graph_constants(trace)
         b = buckets[gtype]
         for bp in trace.branch_points:
-            b[0], b[1] = _accumulate_branch_point(tree, bp, weight, b[0], b[1])
+            b[0], b[1] = _accumulate_branch_point(tree, bp, weight, b[0], b[1], gc)
 
     return {
         gtype: (b[0] / b[1] if b[1] > 0 else 0.0)

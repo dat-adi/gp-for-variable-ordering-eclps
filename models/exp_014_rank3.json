@@ -1,0 +1,35 @@
+{
+  "experiment_id": "exp_014",
+  "rank": 3,
+  "tree_repr": "max2(deg, max2(deg, sat))",
+  "tree_size": 5,
+  "train_fitness": -5.15,
+  "val_mean_bt": 5.15,
+  "tree": {
+    "op": "max2",
+    "const_val": null,
+    "children": [
+      {
+        "op": "deg",
+        "const_val": null,
+        "children": []
+      },
+      {
+        "op": "max2",
+        "const_val": null,
+        "children": [
+          {
+            "op": "deg",
+            "const_val": null,
+            "children": []
+          },
+          {
+            "op": "sat",
+            "const_val": null,
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -40,7 +40,7 @@ from src.config import Config
 from src.graph_gen import gen_mixed_corpus, save_corpus, load_corpus
 from src.gp_tree import Node
 from src.solver import (run_tree, run_dsatur, run_adaptive_alpha,
-                        run_sat_alpha_resdeg)
+                        run_sat_alpha_resdeg, run_adaptive_resdeg)
 from evaluate import _rich_stats, _win_tie_lose, _mean_bt_ratio, _get_or_create_holdout
 
 DEFAULT_SEEDS = [9999, 1111, 2222, 3333, 4444]
@@ -79,6 +79,7 @@ def evaluate_one_seed(
     seed: int,
     adaptive_cs: list[float] | None = None,
     resdeg_alphas: list[float] | None = None,
+    adaptive_resdeg_cs: list[float] | None = None,
 ) -> dict[str, dict]:
     """
     Run all requested heuristics on a single holdout seed.
@@ -126,6 +127,13 @@ def evaluate_one_seed(
                                    str(scratch_dir))
         all_results[name] = _record(bts, dsatur_bts)
 
+    # Adaptive residual-deg: sat + (c/deg_range)·res_deg
+    for c in (adaptive_resdeg_cs or []):
+        name = f"adaptive_resdeg_c{c:.1f}"
+        bts = run_adaptive_resdeg(c, holdout, pc.eclipse_bin, pc.solver_template,
+                                  str(scratch_dir))
+        all_results[name] = _record(bts, dsatur_bts)
+
     return all_results
 
 
@@ -139,6 +147,7 @@ def cross_validate(
     seeds: list[int],
     adaptive_cs: list[float] | None = None,
     resdeg_alphas: list[float] | None = None,
+    adaptive_resdeg_cs: list[float] | None = None,
 ):
     cfg = Config.load(config_path)
     print(f"\n=== Cross-validation (n={n_vertices}, {len(seeds)} seeds) ===")
@@ -151,6 +160,7 @@ def cross_validate(
         seed_results = evaluate_one_seed(
             model_paths, config_path, n_vertices, seed,
             adaptive_cs=adaptive_cs, resdeg_alphas=resdeg_alphas,
+            adaptive_resdeg_cs=adaptive_resdeg_cs,
         )
         for name, metrics in seed_results.items():
             if name not in per_model:
@@ -275,6 +285,8 @@ if __name__ == "__main__":
                         help="Adaptive-α c values to cross-validate or tune")
     parser.add_argument("--resdeg-alpha", type=float, nargs="+", metavar="A",
                         help="sat+α·residual_deg alpha values to cross-validate")
+    parser.add_argument("--adaptive-resdeg-c", type=float, nargs="+", metavar="C",
+                        help="sat+(c/deg_range)·residual_deg c values to cross-validate")
     parser.add_argument("--tune", action="store_true",
                         help="Tune adaptive-c on val seeds (1111-4444), test on 9999. "
                              "Requires --adaptive-c. Ignores --seeds.")
@@ -292,4 +304,5 @@ if __name__ == "__main__":
             args.models, args.config, n_v, args.seeds,
             adaptive_cs=args.adaptive_c,
             resdeg_alphas=args.resdeg_alpha,
+            adaptive_resdeg_cs=args.adaptive_resdeg_c,
         )

@@ -85,6 +85,8 @@ class GraphTrace:
     n_backtracks: int
     branch_points: list[BranchPoint] = field(default_factory=list)
     graph_type: Optional[str] = None
+    deg_range: Optional[float] = None   # max_degree - min_degree; None = not yet computed
+    deg_std: Optional[float] = None     # std dev of degree sequence; None = not yet computed
 
 
 # ─── Low-level helpers ────────────────────────────────────────────────────────
@@ -355,6 +357,8 @@ def collect_multi_heuristic_traces(
     for i, graph in enumerate(corpus):
         trace = _run_trace_solver(i, graph, eclipse_bin, solver_ecl, timeout_sec)
         trace.graph_type = graph.get("graph_type")
+        trace.deg_range = float(_deg_range(graph))
+        trace.deg_std = _deg_std(graph)
         dsatur_traces.append(trace)
         status = ("SAT" if trace.satisfiable is True
                   else ("UNSAT" if trace.satisfiable is False else "TIMEOUT"))
@@ -366,6 +370,8 @@ def collect_multi_heuristic_traces(
     for i, graph in enumerate(corpus):
         trace = _run_trace_solver(i, graph, eclipse_bin, ff_trace_path, timeout_sec)
         trace.graph_type = graph.get("graph_type")
+        trace.deg_range = float(_deg_range(graph))
+        trace.deg_std = _deg_std(graph)
         ff_traces.append(trace)
         status = ("SAT" if trace.satisfiable is True
                   else ("UNSAT" if trace.satisfiable is False else "TIMEOUT"))
@@ -395,12 +401,22 @@ def run_tree(
     """
     Run a GP tree as the vertex-selection heuristic on each graph.
     Returns BT count per graph (-1 = timeout/failure).
-    Generates a solver ECLiPSe file in scratch_dir (transient).
+
+    Generates one solver ECLiPSe file per graph so that graph-level constants
+    (deg_range, deg_std) are baked in as numeric literals — this is required
+    whenever the tree contains deg_range or deg_std terminals.
     """
     Path(scratch_dir).mkdir(parents=True, exist_ok=True)
-    solver_path = str(Path(scratch_dir) / f"solver_{tag}.ecl")
-    generate_ecl_solver(tree, template_path, solver_path)
-    return [_run_solver(solver_path, i, g, eclipse_bin, timeout) for i, g in enumerate(graphs)]
+    results = []
+    for i, graph in enumerate(graphs):
+        graph_constants = {
+            "deg_range": float(_deg_range(graph)),
+            "deg_std": _deg_std(graph),
+        }
+        solver_path = str(Path(scratch_dir) / f"solver_{tag}_{i}.ecl")
+        generate_ecl_solver(tree, template_path, solver_path, graph_constants=graph_constants)
+        results.append(_run_solver(solver_path, i, graph, eclipse_bin, timeout))
+    return results
 
 
 def run_dsatur(
@@ -555,6 +571,43 @@ def _deg_range(graph: dict) -> int:
     return max(degrees) - min(degrees) if degrees else 0
 
 
+def _deg_std(graph: dict) -> float:
+    """Return standard deviation of the degree sequence. 0.0 for regular graphs."""
+    degrees = [len(nbrs) for nbrs in graph["adj"].values()]
+    if not degrees:
+        return 0.0
+    mean = sum(degrees) / len(degrees)
+    variance = sum((d - mean) ** 2 for d in degrees) / len(degrees)
+    return variance ** 0.5
+
+
+def run_adaptive_resdeg(
+    c: float,
+    graphs: list[dict],
+    eclipse_bin: str,
+    template_path: str,
+    scratch_dir: str,
+    timeout: int = 30,
+) -> list[int]:
+    """
+    Run sat + alpha(G)*residual_deg where alpha(G) = c / deg_range(G) per graph.
+
+    Combines the scale-adaptive α from run_adaptive_alpha with the dynamic
+    residual-degree signal from run_sat_alpha_resdeg.  For regular graphs
+    (deg_range = 0), all residual degrees still vary during search (unlike
+    static degrees), so the ordering is not degenerate even with the fallback α=c.
+    """
+    Path(scratch_dir).mkdir(parents=True, exist_ok=True)
+    results = []
+    for i, graph in enumerate(graphs):
+        dr = _deg_range(graph)
+        alpha = c / dr if dr > 0 else c
+        solver_path = str(Path(scratch_dir) / f"solver_adr_c{c:.1f}_{i}.ecl")
+        generate_sat_alpha_resdeg_solver(alpha, template_path, solver_path)
+        results.append(_run_solver(solver_path, i, graph, eclipse_bin, timeout))
+    return results
+
+
 def run_adaptive_alpha(
     c: float,
     graphs: list[dict],
@@ -636,22 +689,34 @@ def load_traces(path: str) -> list[GraphTrace]:
             n_backtracks=t["n_backtracks"],
             branch_points=bps,
             graph_type=t.get("graph_type"),
+            deg_range=t.get("deg_range"),   # None for old files; backfill via corpus
+            deg_std=t.get("deg_std"),
         ))
     return traces
 
 
 def load_traces_with_corpus_backfill(traces_path: str, corpus_path: str) -> list[GraphTrace]:
     """
-    Load traces and backfill graph_type from the corpus file when missing
-    (supports trace files collected before graph_type was added to GraphTrace).
+    Load traces and backfill graph_type, deg_range, and deg_std from the corpus
+    file when missing (supports trace files collected before these fields were added).
     """
     traces = load_traces(traces_path)
-    if any(t.graph_type is None for t in traces):
+    needs_backfill = any(
+        t.graph_type is None or t.deg_range is None or t.deg_std is None
+        for t in traces
+    )
+    if needs_backfill:
         cp = Path(corpus_path)
         if cp.exists():
             with open(cp) as f:
                 corpus = json.load(f)
             for t in traces:
-                if t.graph_type is None and t.graph_id < len(corpus):
-                    t.graph_type = corpus[t.graph_id].get("graph_type")
+                if t.graph_id < len(corpus):
+                    g = corpus[t.graph_id]
+                    if t.graph_type is None:
+                        t.graph_type = g.get("graph_type")
+                    if t.deg_range is None:
+                        t.deg_range = float(_deg_range(g))
+                    if t.deg_std is None:
+                        t.deg_std = _deg_std(g)
     return traces

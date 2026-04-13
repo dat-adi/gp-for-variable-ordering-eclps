@@ -1,5 +1,5 @@
 evolution:
-  pop_size: 150
+  pop_size: 50        # reduced from 150; BT evaluation is expensive (offset by repr caching)
   n_generations: 200
   tournament_k: 3
   p_crossover: 0.70
@@ -19,13 +19,18 @@ tree:
   erc_mutation_std: 0.5
 
 fitness:
-  # Heuristics used for off-policy trace collection.
-  # "dsatur" is always the primary trace; others provide cross-heuristic ranking data.
+  # Heuristics used for off-policy trace collection (collect_traces.py only).
   trace_heuristics: ["dsatur", "first_fail"]
   type_weights:
     er: 0.40
     planted_partition: 0.40
     regular: 0.20
+  # BT-based training fitness — each individual is evaluated by running ECLiPSe
+  # on bt_corpus_size graphs and measuring actual backtrack counts.
+  bt_corpus_size: 12   # 4 per type; distinct from train/val/holdout
+  bt_corpus_seed: 7777
+  bt_timeout: 15       # ECLiPSe timeout per graph (seconds)
+  bt_parsimony: 0.1    # BT penalty per tree node (tie-breaking only)
 
 graph:
   phase_transition_ratio: 2.35

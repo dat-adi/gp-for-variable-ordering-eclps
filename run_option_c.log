@@ -1,0 +1,287 @@
+========================================================
+ Path C: adaptive sat + (c/deg_range) * residual_deg
+ Started: Sun Apr 12 03:05:54 AM EDT 2026
+========================================================
+
+=== Stage 1a: n=30 (seed=9999) ===
+
+=== Evaluation (n_vertices=30, holdout_seed=9999) ===
+
+Holdout corpus: 60 graphs — 20 er, 20 planted_partition, 20 regular
+
+Running baselines...
+  DSATUR...
+  first_fail...
+  IDO...
+  residual_dsatur...
+  hybrid_dsatur...
+  rlf_static...
+  dblac_static...
+  sat_resdeg_a0.50 (sat + 0.5·residual_deg)...
+  sat_resdeg_a1.00 (sat + 1.0·residual_deg)...
+  adaptive_a_c1.0 (sat + (1.0/deg_range)·deg)...
+  adaptive_a_c2.0 (sat + (2.0/deg_range)·deg)...
+  adaptive_a_c5.0 (sat + (5.0/deg_range)·deg)...
+  adaptive_resdeg_c1.0 (sat + (1.0/deg_range)·res_deg)...
+  adaptive_resdeg_c2.0 (sat + (2.0/deg_range)·res_deg)...
+  adaptive_resdeg_c5.0 (sat + (5.0/deg_range)·res_deg)...
+
+Running GP models...
+
+Method                Mean    Med    P75    P90   TO   Win%   Tie%   Los%   Ratio       er planted_  regular
+───────────────────────────────────────────────────────────────────────────────────────────────
+dsatur                 7.9      4      4     16    0      —     —     —  1.000      8.4      5.3     10.0
+first_fail             7.9      4      4     16    0    0.0 100.0   0.0  1.000      8.4      5.3     10.0
+ido                    5.5      4      6     16    0   10.0  85.0   5.0  0.940      7.5      5.3      3.6
+res_dsatur             7.2      4      4     16    0    3.3  96.7   0.0  0.991      8.4      5.3      7.8
+hybrid_dsatur          6.0      4      7     18    0    8.3  86.7   5.0  0.957      8.1      5.3      4.7
+rlf_static            19.9     28     31     37    0   13.3  15.0  71.7  4.712     29.5     25.5      4.7
+dblac_static           4.6      4      7     10    0   20.0  51.7  28.3  1.041      7.0      5.2      1.6
+sat_resdeg_a0.50       6.1      4      7     13    0   16.7  71.7  11.7  1.052      6.6      4.9      6.8
+sat_resdeg_a1.00       5.1      4      7     13    0   18.3  51.7  30.0  1.097      7.3      5.5      2.5
+adaptive_c1.0          7.9      4      4     16    0    0.0 100.0   0.0  1.000      8.4      5.3     10.0
+adaptive_c2.0          7.6      4      4     14    0    5.0  95.0   0.0  0.985      7.8      5.0     10.0
+adaptive_c5.0          6.7      4      7     11    0    8.3  86.7   5.0  0.977      5.7      4.5     10.0
+adaptive_resdeg_c1.0     5.4      4      4     16    0   11.7  78.3  10.0  0.890      8.4      5.3      2.5
+adaptive_resdeg_c2.0     8.0      4      7     22    0   15.0  61.7  23.3  0.993      7.8      4.8     11.3
+adaptive_resdeg_c5.0     7.8      4      7     16    0   16.7  45.0  38.3  1.138      7.0      4.9     11.3
+
+Results saved -> data/scratch/eval_results_n30.json
+
+=== Stage 1b: n=50 (seed=9999) ===
+
+=== Evaluation (n_vertices=50, holdout_seed=9999) ===
+
+Holdout corpus: 60 graphs — 20 er, 20 planted_partition, 20 regular
+
+Running baselines...
+  DSATUR...
+  first_fail...
+  IDO...
+  residual_dsatur...
+  hybrid_dsatur...
+  rlf_static...
+  dblac_static...
+  sat_resdeg_a0.50 (sat + 0.5·residual_deg)...
+  sat_resdeg_a1.00 (sat + 1.0·residual_deg)...
+  adaptive_a_c1.0 (sat + (1.0/deg_range)·deg)...
+  adaptive_a_c2.0 (sat + (2.0/deg_range)·deg)...
+  adaptive_a_c5.0 (sat + (5.0/deg_range)·deg)...
+  adaptive_resdeg_c1.0 (sat + (1.0/deg_range)·res_deg)...
+  adaptive_resdeg_c2.0 (sat + (2.0/deg_range)·res_deg)...
+  adaptive_resdeg_c5.0 (sat + (5.0/deg_range)·res_deg)...
+
+Running GP models...
+
+Method                Mean    Med    P75    P90   TO   Win%   Tie%   Los%   Ratio       er planted_  regular
+───────────────────────────────────────────────────────────────────────────────────────────────
+dsatur                16.0      4      4     46    0      —     —     —  1.000     43.9      4.0      0.2
+first_fail            16.0      4      4     46    0    0.0 100.0   0.0  1.000     43.9      4.0      0.2
+ido                   14.1      4      4     40    0   10.0  78.3  11.7  0.971     36.7      4.0      1.6
+res_dsatur            15.5      4      4     46    0    3.3  96.7   0.0  0.995     42.4      4.0      0.2
+hybrid_dsatur         20.5      4      4     58    0    3.3  80.0  16.7  1.027     55.6      4.0      1.9
+rlf_static            47.1     40     58     70    0   10.0  20.0  70.0  6.497     67.0     40.0     34.2
+dblac_static           9.9      4     10     25    0   20.0  53.3  26.7  1.091     17.5      5.7      6.7
+sat_resdeg_a0.50       7.8      4      7     28    0   20.0  75.0   5.0  0.921     19.0      4.2      0.2
+sat_resdeg_a1.00      14.4      4     13     22    0   20.0  51.7  28.3  1.118     16.3      4.9     22.0
+adaptive_c1.0         16.0      4      4     46    0    0.0 100.0   0.0  1.000     43.9      4.0      0.2
+adaptive_c2.0         14.6      4      4     46    0    8.3  90.0   1.7  0.990     39.7      4.0      0.2
+adaptive_c5.0          8.8      4      4     34    0   20.0  76.7   3.3  0.920     22.3      4.0      0.2
+adaptive_resdeg_c1.0    22.8      4     21     70    0    3.3  83.3  13.3  1.074     42.4      4.0     22.0
+adaptive_resdeg_c2.0    20.7      4     28     55    0   16.7  53.3  30.0  1.216     28.9      4.0     29.2
+adaptive_resdeg_c5.0    16.7      4     16     40    0   20.0  45.0  35.0  1.177     16.6      4.2     29.2
+
+Results saved -> data/scratch/eval_results_n50.json
+
+=== Stage 1c: n=100 (seed=9999) ===
+
+=== Evaluation (n_vertices=100, holdout_seed=9999) ===
+
+Holdout corpus: 60 graphs — 20 er, 20 planted_partition, 20 regular
+
+Running baselines...
+  DSATUR...
+  first_fail...
+  IDO...
+  residual_dsatur...
+  hybrid_dsatur...
+  rlf_static...
+  dblac_static...
+  sat_resdeg_a0.50 (sat + 0.5·residual_deg)...
+  sat_resdeg_a1.00 (sat + 1.0·residual_deg)...
+  adaptive_a_c1.0 (sat + (1.0/deg_range)·deg)...
+  adaptive_a_c2.0 (sat + (2.0/deg_range)·deg)...
+  adaptive_a_c5.0 (sat + (5.0/deg_range)·deg)...
+  adaptive_resdeg_c1.0 (sat + (1.0/deg_range)·res_deg)...
+  adaptive_resdeg_c2.0 (sat + (2.0/deg_range)·res_deg)...
+  adaptive_resdeg_c5.0 (sat + (5.0/deg_range)·res_deg)...
+
+Running GP models...
+
+Method                Mean    Med    P75    P90   TO   Win%   Tie%   Los%   Ratio       er planted_  regular
+───────────────────────────────────────────────────────────────────────────────────────────────
+dsatur               113.1      4    118    430    1      —     —     —  1.000    317.7      4.0     12.4
+first_fail           113.1      4    118    430    1    0.0 100.0   0.0  1.000    317.7      4.0     12.4
+ido                  210.1      4    100    616    0   25.4  52.5  22.0  1.682    607.6      4.0     18.7
+res_dsatur           114.5      4    117    448    1   20.3  72.9   6.8  0.995    327.2      4.0      7.0
+hybrid_dsatur        279.7      4    118    910    0   15.3  54.2  30.5  1.910    819.9      4.0     15.2
+rlf_static           111.3     52    193    256    0   23.7  11.9  64.4  6.632    260.7     56.6     16.4
+dblac_static          32.3      7     43    118    1   39.7  25.9  34.5  1.002     87.0      6.7      1.8
+sat_resdeg_a0.50      45.1      4     61    136    1   39.0  44.1  16.9  0.882    124.3      5.0      3.8
+sat_resdeg_a1.00      32.1      7     64    100    0   35.6  37.3  27.1  1.013     78.5      6.2     11.7
+adaptive_c1.0        113.1      4    118    430    1    0.0 100.0   0.0  1.000    317.7      4.0     12.4
+adaptive_c2.0        103.9      4    100    430    1   20.3  76.3   3.4  0.983    290.8      4.0     12.4
+adaptive_c5.0         57.5      4     70    172    1   30.5  67.8   1.7  0.860    153.8      4.0     12.4
+adaptive_resdeg_c1.0   114.3      4    105    448    0   18.6  72.9   8.5  1.036    327.2      4.0     11.7
+adaptive_resdeg_c2.0   234.2     26    148    550    1   31.0  37.9  31.0 11.180    260.0      4.0    449.5
+adaptive_resdeg_c5.0   187.9     19    100    314    1   32.8  36.2  31.0 11.039    123.3      4.0    449.5
+
+Results saved -> data/scratch/eval_results_n100.json
+
+=== Stage 2a: cross-validate n=30 ===
+
+=== Cross-validation (n=30, 5 seeds) ===
+Seeds: [9999, 1111, 2222, 3333, 4444]
+
+--- Seed 9999 (1/5) ---
+  adaptive_c5.0              mean=    6.7  ratio=0.977  win=  8.3%  lose=  5.0%
+  adaptive_resdeg_c1.0       mean=    5.4  ratio=0.890  win= 11.7%  lose= 10.0%
+  adaptive_resdeg_c2.0       mean=    8.0  ratio=0.993  win= 15.0%  lose= 23.3%
+  adaptive_resdeg_c5.0       mean=    7.8  ratio=1.138  win= 16.7%  lose= 38.3%
+
+--- Seed 1111 (2/5) ---
+  adaptive_c5.0              mean=    5.1  ratio=0.934  win= 15.0%  lose=  1.7%
+  adaptive_resdeg_c1.0       mean=    7.1  ratio=0.926  win=  8.3%  lose=  5.0%
+  adaptive_resdeg_c2.0       mean=    6.3  ratio=0.878  win= 18.3%  lose= 15.0%
+  adaptive_resdeg_c5.0       mean=    4.8  ratio=0.950  win= 21.7%  lose= 26.7%
+
+--- Seed 2222 (3/5) ---
+  adaptive_c5.0              mean=    5.4  ratio=0.902  win= 20.0%  lose=  0.0%
+  adaptive_resdeg_c1.0       mean=    9.1  ratio=0.960  win=  5.0%  lose= 13.3%
+  adaptive_resdeg_c2.0       mean=   10.2  ratio=0.932  win= 16.7%  lose= 28.3%
+  adaptive_resdeg_c5.0       mean=    7.9  ratio=0.866  win= 23.3%  lose= 31.7%
+
+--- Seed 3333 (4/5) ---
+  adaptive_c5.0              mean=    8.4  ratio=0.970  win= 11.7%  lose=  6.7%
+  adaptive_resdeg_c1.0       mean=   12.8  ratio=0.958  win=  8.3%  lose= 10.0%
+  adaptive_resdeg_c2.0       mean=   12.3  ratio=0.959  win= 15.0%  lose= 20.0%
+  adaptive_resdeg_c5.0       mean=    9.3  ratio=1.001  win= 20.0%  lose= 33.3%
+
+--- Seed 4444 (5/5) ---
+  adaptive_c5.0              mean=    6.1  ratio=0.964  win= 11.7%  lose=  3.3%
+  adaptive_resdeg_c1.0       mean=    9.3  ratio=0.929  win=  6.7%  lose=  6.7%
+  adaptive_resdeg_c2.0       mean=    7.8  ratio=0.895  win= 18.3%  lose= 16.7%
+  adaptive_resdeg_c5.0       mean=    5.6  ratio=0.882  win= 21.7%  lose= 21.7%
+
+====================================================================================
+SUMMARY — mean ± std across 5 seeds
+====================================================================================
+
+Method                             MeanBT          Ratio          Win%         Lose%
+──────────────────────────────────────────────────────────────────────────────────
+adaptive_c5.0                 6.4±  1.3  0.949±0.031   13.3± 4.4    3.3± 2.6
+adaptive_resdeg_c1.0          8.7±  2.8  0.933±0.029    8.0± 2.5    9.0± 3.2
+adaptive_resdeg_c2.0          8.9±  2.4  0.932±0.047   16.7± 1.7   20.7± 5.3
+adaptive_resdeg_c5.0          7.1±  1.8  0.967±0.110   20.7± 2.5   30.3± 6.4
+
+Results saved -> data/scratch/cv_n30.json
+
+=== Stage 2b: cross-validate n=50 ===
+
+=== Cross-validation (n=50, 5 seeds) ===
+Seeds: [9999, 1111, 2222, 3333, 4444]
+
+--- Seed 9999 (1/5) ---
+  adaptive_c5.0              mean=    8.8  ratio=0.920  win= 20.0%  lose=  3.3%
+  adaptive_resdeg_c1.0       mean=   22.8  ratio=1.074  win=  3.3%  lose= 13.3%
+  adaptive_resdeg_c2.0       mean=   20.7  ratio=1.216  win= 16.7%  lose= 30.0%
+  adaptive_resdeg_c5.0       mean=   16.7  ratio=1.177  win= 20.0%  lose= 35.0%
+
+--- Seed 1111 (2/5) ---
+  adaptive_c5.0              mean=   12.7  ratio=0.918  win= 20.0%  lose=  3.3%
+  adaptive_resdeg_c1.0       mean=   30.8  ratio=1.301  win=  6.7%  lose=  8.3%
+  adaptive_resdeg_c2.0       mean=   31.8  ratio=1.648  win= 21.7%  lose= 25.0%
+  adaptive_resdeg_c5.0       mean=   27.9  ratio=1.708  win= 25.0%  lose= 38.3%
+
+--- Seed 2222 (3/5) ---
+  adaptive_c5.0              mean=    8.7  ratio=0.876  win= 25.0%  lose=  0.0%
+  adaptive_resdeg_c1.0       mean=   15.9  ratio=0.921  win= 11.7%  lose=  8.3%
+  adaptive_resdeg_c2.0       mean=   20.3  ratio=0.981  win= 20.0%  lose= 31.7%
+  adaptive_resdeg_c5.0       mean=   16.2  ratio=1.001  win= 28.3%  lose= 35.0%
+
+--- Seed 3333 (4/5) ---
+  adaptive_c5.0              mean=   11.6  ratio=0.914  win= 18.3%  lose=  1.7%
+  adaptive_resdeg_c1.0       mean=   28.5  ratio=0.921  win= 10.0%  lose= 11.7%
+  adaptive_resdeg_c2.0       mean=   96.1  ratio=1.761  win= 21.7%  lose= 25.0%
+  adaptive_resdeg_c5.0       mean=   91.0  ratio=1.813  win= 23.3%  lose= 36.7%
+
+--- Seed 4444 (5/5) ---
+  adaptive_c5.0              mean=   14.6  ratio=0.916  win= 18.6%  lose=  0.0%
+  adaptive_resdeg_c1.0       mean=  916.9  ratio=2.364  win=  5.1%  lose= 15.3%
+  adaptive_resdeg_c2.0       mean=   49.4  ratio=2.632  win= 18.6%  lose= 27.1%
+  adaptive_resdeg_c5.0       mean=   42.8  ratio=2.594  win= 23.7%  lose= 32.2%
+
+====================================================================================
+SUMMARY — mean ± std across 5 seeds
+====================================================================================
+
+Method                             MeanBT          Ratio          Win%         Lose%
+──────────────────────────────────────────────────────────────────────────────────
+adaptive_c5.0                11.3±  2.5  0.909±0.018   20.4± 2.7    1.7± 1.7
+adaptive_resdeg_c1.0        203.0±399.2  1.316±0.606    7.4± 3.4   11.4± 3.1
+adaptive_resdeg_c2.0         43.7± 31.6  1.648±0.635   19.7± 2.1   27.8± 3.0
+adaptive_resdeg_c5.0         38.9± 31.1  1.659±0.625   24.1± 3.0   35.4± 2.3
+
+Results saved -> data/scratch/cv_n50.json
+
+=== Stage 2c: cross-validate n=100 ===
+
+=== Cross-validation (n=100, 5 seeds) ===
+Seeds: [9999, 1111, 2222, 3333, 4444]
+
+--- Seed 9999 (1/5) ---
+  adaptive_c5.0              mean=   57.5  ratio=0.860  win= 30.5%  lose=  1.7%
+  adaptive_resdeg_c1.0       mean=  114.3  ratio=1.036  win= 18.6%  lose=  8.5%
+  adaptive_resdeg_c2.0       mean=  234.2  ratio=11.180  win= 31.0%  lose= 31.0%
+  adaptive_resdeg_c5.0       mean=  187.9  ratio=11.039  win= 32.8%  lose= 31.0%
+
+--- Seed 1111 (2/5) ---
+  adaptive_c5.0              mean=   33.5  ratio=0.877  win= 28.3%  lose=  6.7%
+  adaptive_resdeg_c1.0       mean=  137.4  ratio=0.961  win= 11.7%  lose=  8.3%
+  adaptive_resdeg_c2.0       mean=   60.9  ratio=0.977  win= 30.5%  lose= 30.5%
+  adaptive_resdeg_c5.0       mean=   37.7  ratio=0.874  win= 33.9%  lose= 33.9%
+
+--- Seed 2222 (3/5) ---
+  adaptive_c5.0              mean=  332.4  ratio=0.909  win= 30.5%  lose=  5.1%
+  adaptive_resdeg_c1.0       mean=  138.4  ratio=0.921  win= 13.6%  lose=  5.1%
+  adaptive_resdeg_c2.0       mean=  280.2  ratio=23.649  win= 30.5%  lose= 25.4%
+  adaptive_resdeg_c5.0       mean=  225.5  ratio=23.594  win= 35.6%  lose= 35.6%
+
+--- Seed 3333 (4/5) ---
+  adaptive_c5.0              mean=   47.8  ratio=0.914  win= 26.7%  lose=  6.7%
+  adaptive_resdeg_c1.0       mean=   82.2  ratio=0.955  win= 10.2%  lose=  8.5%
+  adaptive_resdeg_c2.0       mean=  124.7  ratio=0.976  win= 25.4%  lose= 30.5%
+  adaptive_resdeg_c5.0       mean=   88.4  ratio=0.892  win= 28.8%  lose= 33.9%
+
+--- Seed 4444 (5/5) ---
+  adaptive_c5.0              mean=   42.9  ratio=0.861  win= 27.1%  lose=  3.4%
+  adaptive_resdeg_c1.0       mean=  154.7  ratio=1.372  win=  8.8%  lose= 14.0%
+  adaptive_resdeg_c2.0       mean=  433.9  ratio=10.918  win= 33.9%  lose= 23.2%
+  adaptive_resdeg_c5.0       mean=  398.4  ratio=11.098  win= 33.9%  lose= 32.1%
+
+====================================================================================
+SUMMARY — mean ± std across 5 seeds
+====================================================================================
+
+Method                             MeanBT          Ratio          Win%         Lose%
+──────────────────────────────────────────────────────────────────────────────────
+adaptive_c5.0               102.8±128.6  0.884±0.026   28.6± 1.8    4.7± 2.2
+adaptive_resdeg_c1.0        125.4± 28.1  1.049±0.186   12.6± 3.8    8.9± 3.2
+adaptive_resdeg_c2.0        226.8±144.7  9.540±9.359   30.3± 3.1   28.1± 3.6
+adaptive_resdeg_c5.0        187.6±139.8  9.499±9.382   33.0± 2.5   33.3± 1.8
+
+Results saved -> data/scratch/cv_n100.json
+
+========================================================
+ Done: Sun Apr 12 03:51:35 AM EDT 2026
+========================================================

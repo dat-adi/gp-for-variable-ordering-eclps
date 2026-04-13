@@ -1,0 +1,101 @@
+{
+  "experiment_id": "exp_010",
+  "rank": 2,
+  "tree_repr": "sub(sub(protected_div(sub(protected_div(2.147, deg), -3.198), deg), sat), protected_div(-3.198, sub(protected_div(2.190, 2.190), sat)))",
+  "tree_size": 17,
+  "surrogate_fitness": 0.9552178441068854,
+  "val_mean_bt": 101.65,
+  "tree": {
+    "op": "sub",
+    "const_val": null,
+    "children": [
+      {
+        "op": "sub",
+        "const_val": null,
+        "children": [
+          {
+            "op": "protected_div",
+            "const_val": null,
+            "children": [
+              {
+                "op": "sub",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "protected_div",
+                    "const_val": null,
+                    "children": [
+                      {
+                        "op": "__const__",
+                        "const_val": 2.1469167300842606,
+                        "children": []
+                      },
+                      {
+                        "op": "deg",
+                        "const_val": null,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": -3.198460266602672,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "deg",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          },
+          {
+            "op": "sat",
+            "const_val": null,
+            "children": []
+          }
+        ]
+      },
+      {
+        "op": "protected_div",
+        "const_val": null,
+        "children": [
+          {
+            "op": "__const__",
+            "const_val": -3.198460266602672,
+            "children": []
+          },
+          {
+            "op": "sub",
+            "const_val": null,
+            "children": [
+              {
+                "op": "protected_div",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": 2.190156961838927,
+                    "children": []
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": 2.190156961838927,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "sat",
+                "const_val": null,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

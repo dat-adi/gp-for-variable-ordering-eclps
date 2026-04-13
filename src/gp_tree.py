@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-FEATURE_NAMES = ["deg", "sat", "dom"]
+FEATURE_NAMES = ["deg", "sat", "dom", "deg_range", "deg_std"]
 FUNCTION_NAMES = ["add", "sub", "mul", "protected_div", "max2", "min2"]
 MAX_DEPTH = 4
 MAX_TREE_DEPTH = MAX_DEPTH * 2   # hard cap on offspring depth to prevent bloat
@@ -40,13 +40,17 @@ class Node:
         )
 
     def evaluate(self, features: list[float]) -> float:
-        """Evaluate the tree given features = [deg, sat, dom]."""
+        """Evaluate the tree given features = [deg, sat, dom, deg_range, deg_std]."""
         if self.op == "deg":
             return features[0]
         if self.op == "sat":
             return features[1]
         if self.op == "dom":
             return features[2]
+        if self.op == "deg_range":
+            return features[3] if len(features) > 3 else 0.0
+        if self.op == "deg_std":
+            return features[4] if len(features) > 4 else 0.0
         if self.op == "__const__":
             return self.const_val
 
@@ -293,24 +297,32 @@ def erc_mutation(
 # ─── ECLiPSe serialization ────────────────────────────────────────────────────
 
 
-def tree_to_ecl_expr(node: Node) -> str:
+def tree_to_ecl_expr(node: Node, constants: dict = None) -> str:
     """
     Convert a GP tree to an ECLiPSe arithmetic expression string suitable
     for use inside `is/2`.  Feature terminals map to Prolog variables
-    Deg / Sat / Dom.  protected_div uses max(0.001, abs(B)) as the
-    denominator to guarantee no division-by-zero.
+    Deg / Sat / Dom.  Graph-level terminals (deg_range, deg_std) are substituted
+    with their numeric values when `constants` is provided; otherwise they emit
+    Prolog variables DegRange / DegStd (which must be bound by the caller).
+    protected_div uses max(0.001, abs(B)) as the denominator.
     """
+    if constants and node.op in constants:
+        return f"{constants[node.op]:.6f}"
     if node.op == "deg":
         return "Deg"
     if node.op == "sat":
         return "Sat"
     if node.op == "dom":
         return "Dom"
+    if node.op == "deg_range":
+        return "DegRange"
+    if node.op == "deg_std":
+        return "DegStd"
     if node.op == "__const__":
         return f"{node.const_val:.6f}"
 
-    a = tree_to_ecl_expr(node.children[0])
-    b = tree_to_ecl_expr(node.children[1])
+    a = tree_to_ecl_expr(node.children[0], constants)
+    b = tree_to_ecl_expr(node.children[1], constants)
 
     if node.op == "add":
         return f"({a} + {b})"
@@ -346,12 +358,23 @@ gp_vertex_score(AdjList, AssignedColors, ColorVarStructs, V, Score) :-
 """
 
 
-def generate_ecl_solver(tree: Node, template_path: str, output_path: str, rank: int = 1):
+def generate_ecl_solver(
+    tree: Node,
+    template_path: str,
+    output_path: str,
+    rank: int = 1,
+    graph_constants: dict = None,
+):
     """
     Write a complete ECLiPSe solver file derived from template_path but with
     dsatur_select replaced by a GP-evolved gp_select predicate.
+
+    graph_constants: optional dict mapping terminal names to per-graph float
+    values (e.g. {"deg_range": 8.0, "deg_std": 2.34}).  When provided, these
+    are baked directly into the arithmetic expression so no unbound Prolog
+    variables remain.  Required whenever the tree uses deg_range or deg_std.
     """
-    expr = tree_to_ecl_expr(tree)
+    expr = tree_to_ecl_expr(tree, constants=graph_constants)
     gp_block = _GP_SELECT_TEMPLATE.format(
         rank=rank,
         tree_repr=repr(tree),

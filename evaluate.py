@@ -34,7 +34,7 @@ from src.graph_gen import gen_mixed_corpus, save_corpus, load_corpus
 from src.gp_tree import Node
 from src.solver import (run_tree, run_dsatur, run_first_fail, run_ido, run_residual_dsatur,
                         run_hybrid_dsatur, run_rlf_static, run_dblac_static,
-                        run_sat_alpha_resdeg, run_adaptive_alpha)
+                        run_sat_alpha_resdeg, run_adaptive_alpha, run_adaptive_resdeg)
 
 
 # ─── Statistics helpers ───────────────────────────────────────────────────────
@@ -251,6 +251,12 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
     ada_c2_bts = run_adaptive_alpha(2.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
     print("  adaptive_a_c5.0 (sat + (5.0/deg_range)·deg)...")
     ada_c5_bts = run_adaptive_alpha(5.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  adaptive_resdeg_c1.0 (sat + (1.0/deg_range)·res_deg)...")
+    adr_c1_bts = run_adaptive_resdeg(1.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  adaptive_resdeg_c2.0 (sat + (2.0/deg_range)·res_deg)...")
+    adr_c2_bts = run_adaptive_resdeg(2.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
+    print("  adaptive_resdeg_c5.0 (sat + (5.0/deg_range)·res_deg)...")
+    adr_c5_bts = run_adaptive_resdeg(5.0, holdout, pc.eclipse_bin, pc.solver_template, str(scratch_dir))
 
     baselines = {
         "dsatur": dsatur_bts,
@@ -265,6 +271,9 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
         "adaptive_c1.0": ada_c1_bts,
         "adaptive_c2.0": ada_c2_bts,
         "adaptive_c5.0": ada_c5_bts,
+        "adaptive_resdeg_c1.0": adr_c1_bts,
+        "adaptive_resdeg_c2.0": adr_c2_bts,
+        "adaptive_resdeg_c5.0": adr_c5_bts,
     }
 
     # ── GP models ─────────────────────────────────────────────────────────────
@@ -307,7 +316,7 @@ def main(model_paths: list[str], config_path: str, n_vertices: int,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate GP models on held-out graphs")
-    parser.add_argument("models", nargs="+", help="Model JSON files to evaluate")
+    parser.add_argument("models", nargs="*", help="Model JSON files to evaluate")
     parser.add_argument("--config", default="config.yaml", help="Path to config YAML")
     parser.add_argument("--n-vertices", type=int, default=None,
                         help="Graph size for evaluation (default: corpus.n_vertices from config)")
