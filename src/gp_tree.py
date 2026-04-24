@@ -65,7 +65,7 @@ class Node:
             v = a * b
             return max(-1e9, min(1e9, v))   # clamp to avoid float overflow
         if self.op == "protected_div":
-            return a / b if abs(b) > 0.001 else 1.0
+            return a / max(0.001, abs(b))
         if self.op == "max2":
             return max(a, b)
         if self.op == "min2":
@@ -291,6 +291,7 @@ def erc_mutation(
         return subtree_mutation(child, max_depth=max_depth, rng=rng, erc_low=erc_low, erc_high=erc_high)
     chosen = rng.choice(consts)
     chosen.const_val += rng.gauss(0, erc_mutation_std)
+    chosen.const_val = max(erc_low, min(erc_high, chosen.const_val))
     return child
 
 

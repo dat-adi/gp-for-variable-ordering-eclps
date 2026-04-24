@@ -46,7 +46,7 @@ evaluation:
   # Disjoint seeds: train=42, val=8888, holdout=9999
   val_n_graphs: 24
   val_seed: 8888
-  holdout_n_graphs: 60    # 20 per type — large enough for statistical claims
+  holdout_n_graphs: 150   # 50 per type — sufficient for statistical claims
   holdout_seed: 9999
 
 paths:

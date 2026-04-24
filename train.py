@@ -369,7 +369,7 @@ def direct_backtrack_selection(
         weighted_sum = weight_sum = 0.0
         for bt, gtype in zip(bts, graph_types):
             if bt < 0:
-                continue
+                bt = 5000   # timeout penalty — consistent with _bt_fitness
             w = 2.0 if gtype in ("er", "planted_partition") else 1.0
             weighted_sum += bt * w
             weight_sum += w

@@ -2,7 +2,7 @@
 evaluate.py — Standalone evaluation entry point.
 
 Loads one or more saved model JSON files, runs them on a pre-generated
-holdout corpus (60 graphs, 20 per type), and reports rich statistics:
+holdout corpus (150 graphs, 50 per type by default), and reports rich statistics:
 
   - Mean, median, 75th, 90th percentile BT counts
   - Win / tie / lose rates vs DSATUR

@@ -1,5 +1,25 @@
 # Project History
 
+---
+
+## Code Review Fixes — 2026-04-14
+
+Three correctness bugs identified and fixed during code review:
+
+**1. Validation re-ranking timeout inconsistency** (`train.py` — `direct_backtrack_selection`):
+- **Problem:** Training fitness penalizes timeouts at 5000 BT, but validation re-ranking was silently skipping them with `continue`. A model that timed out on hard validation graphs would appear artificially better (mean computed over successful solves only), potentially causing the wrong model to be saved.
+- **Fix:** Timeout graphs now receive the same 5000 BT penalty as in `_bt_fitness`.
+
+**2. ERC constant drift after mutation** (`src/gp_tree.py` — `erc_mutation`):
+- **Problem:** Gaussian perturbation `chosen.const_val += gauss(0, σ)` had no clamping. After repeated mutations, ERC constants could drift arbitrarily far outside the intended `[-5.0, 5.0]` initialization range, producing extreme heuristic scores in ECLiPSe.
+- **Fix:** Clamp `const_val` to `[erc_low, erc_high]` after each perturbation.
+
+**3. `protected_div` inconsistency between Python and ECLiPSe** (`src/gp_tree.py` — `Node.evaluate`):
+- **Problem:** Python returned `1.0` when `|b| ≤ 0.001`; ECLiPSe computed `a / max(0.001, abs(b))` which returns `1000×a` in the same case — completely different behaviors. Only affects the inactive `fitness.py` surrogate (training uses ECLiPSe directly), but is a latent correctness issue.
+- **Fix:** Align Python to match ECLiPSe: `return a / max(0.001, abs(b))`.
+
+---
+
 ## Goal
 
 Use Genetic Programming (GP) to evolve a variable-ordering heuristic for graph

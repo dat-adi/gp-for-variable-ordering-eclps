@@ -43,9 +43,9 @@ from src.solver import (run_tree, run_dsatur, run_adaptive_alpha,
                         run_sat_alpha_resdeg, run_adaptive_resdeg)
 from evaluate import _rich_stats, _win_tie_lose, _mean_bt_ratio, _get_or_create_holdout
 
-DEFAULT_SEEDS = [9999, 1111, 2222, 3333, 4444]
-VAL_SEEDS    = [1111, 2222, 3333, 4444]   # used for c-selection tuning
-TEST_SEED    = 9999                        # held-out; never used for selection
+DEFAULT_SEEDS = [9999, 1111, 2222, 3333, 4444, 5555, 6666, 7777]
+VAL_SEEDS    = [1111, 2222, 3333, 4444, 5555, 6666]  # used for c-selection tuning
+TEST_SEED    = 9999                                   # held-out; never used for selection
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────

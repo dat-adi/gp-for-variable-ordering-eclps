@@ -1,13 +1,13 @@
-PYTHON   := python3
+PYTHON   := uv run python3
 CORPUS   := data/corpus/train_n30.json
 TRACES   := data/corpus/traces_n30.json
 HOLDOUT  := data/holdout/n30.json
 CONFIG   := config.yaml
 
-.PHONY: all corpus holdout train eval clean migrate clean-models
+.PHONY: all corpus holdout holdout-all train eval plots clean migrate clean-models
 
 # ── Default: full pipeline ────────────────────────────────────────────────────
-all: corpus holdout train eval
+all: corpus holdout-all train eval
 
 # ── Stage 1: generate training corpus + collect DSATUR traces ────────────────
 $(TRACES): collect_traces.py solver_trace.ecl src/graph_gen.py src/solver.py $(CONFIG)
@@ -22,6 +22,21 @@ $(HOLDOUT): $(CONFIG) src/graph_gen.py
 	$(PYTHON) gen_holdout.py
 
 holdout: $(HOLDOUT)
+
+holdout-all: $(CONFIG) src/graph_gen.py
+	$(PYTHON) gen_holdout.py --all-seeds
+	$(PYTHON) evaluate.py --n-vertices 30
+	$(PYTHON) evaluate.py --n-vertices 50
+	$(PYTHON) evaluate.py --n-vertices 100
+	$(PYTHON) bootstrap_ci.py --n-vertices 30 50 100
+	$(MAKE) plots
+
+# ── Generate paper figures from evaluation data ───────────────────────────────
+plots:
+	@mkdir -p papers/figures
+	$(PYTHON) papers/plot_ratio_vs_n.py
+	$(PYTHON) papers/plot_per_type.py
+	$(PYTHON) papers/plot_bootstrap_ci.py
 
 # ── Stage 3: run GP training → saves models/ + experiments/ ──────────────────
 train: $(TRACES) $(CONFIG) train.py
