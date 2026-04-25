@@ -1,0 +1,131 @@
+\relax 
+\citation{brelaz1979new}
+\citation{apt2007constraint}
+\citation{garey1979computers}
+\citation{cheeseman1991hard}
+\citation{garey1979computers}
+\citation{cheeseman1991hard}
+\citation{brelaz1979new}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{}\protected@file@percent }
+\citation{cheeseman1991hard}
+\citation{mitchell1992hard}
+\citation{achlioptas1999sharp}
+\citation{hogg1996refining}
+\citation{haralick1980increasing}
+\citation{welsh1967upper}
+\citation{brelaz1979new}
+\citation{lewis2015guide}
+\citation{gent1996empirical}
+\citation{boussemart2004boosting}
+\citation{lewis2015guide}
+\citation{leighton1979graph}
+\citation{douiri2012coloring}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{}\protected@file@percent }
+\newlabel{sec:related}{{2}{2}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Phase Transitions in Combinatorial Search}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Variable Ordering Heuristics for Graph Coloring}{2}{}\protected@file@percent }
+\citation{fukunaga2008automated}
+\citation{burke2003hyper}
+\citation{burke2007automatic}
+\citation{contrerasbolton2013automatically}
+\citation{song2022learning}
+\citation{schmidt2009distilling}
+\citation{koza1992genetic}
+\citation{holland1983stochastic}
+\citation{fortunato2010community}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Constructive Graph Coloring Algorithms}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Evolutionary Approaches to Heuristic Discovery}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Symbolic Regression and Feature Discovery}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Problem Setup and GP Representation}{3}{}\protected@file@percent }
+\newlabel{sec:setup}{{3}{3}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Training Corpus and Holdout Benchmark}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}GP Representation and Operators}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Island Model and Selection}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Fitness Function Evolution}{4}{}\protected@file@percent }
+\newlabel{sec:fitness}{{4}{4}{}{}{}}
+\citation{welsh1967upper}
+\citation{lewis2015guide}
+\citation{leighton1979graph}
+\citation{douiri2012coloring}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Anti-Heuristics and Feature Importance}{5}{}\protected@file@percent }
+\newlabel{sec:anti}{{5}{5}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}The Domain-Size Anti-Heuristic (Fail-Last)}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Domain Size Carries Zero Signal}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Degree Tie-Breaking Is the Full DSATUR Advantage}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Anti-Heuristic Taxonomy}{5}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Structural attractors discovered during GP evolution. Ratios relative to DSATUR; above 1.0 is worse. Heuristics marked $\star $ (IDO, Hybrid DSATUR) are introduced and evaluated cross-scale in Section~\ref {sec:comparison}.}}{6}{}\protected@file@percent }
+\newlabel{tab:antiheuristics}{{1}{6}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Comparison Heuristics}{6}{}\protected@file@percent }
+\newlabel{sec:comparison}{{6}{6}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}From GP to Hand-Designed: The Adaptive Heuristic}{6}{}\protected@file@percent }
+\newlabel{sec:adaptive}{{7}{6}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Fixed-$\alpha $ Grid Search}{6}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Mean BT ratio vs.\ DSATUR across graph sizes $n \in \{30, 50, 100\}$ (seed-9999 holdout). \texttt  {adaptive\_c5.0} improves monotonically (0.956 $\to $ 0.920 $\to $ 0.863). IDO inverts from 0.94 at $n=30$ to 1.68 at $n=100$ (annotated; off upper axis), confirming that the ColoredCount and $\texttt  {sat}+\alpha \cdot \texttt  {deg}$ improvement dimensions are orthogonal. Residual DSATUR is stable at ${\approx }1.0$ across all scales.}}{7}{}\protected@file@percent }
+\newlabel{fig:ratio_vs_n}{{1}{7}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Scale Dependence Motivates Adaptive $\alpha $}{7}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Ratio and lose\% for adaptive $c$ vs.\ fixed $\alpha $ on seed-9999 holdout.}}{7}{}\protected@file@percent }
+\newlabel{tab:cadapt}{{2}{7}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Heuristic Definition}{8}{}\protected@file@percent }
+\newlabel{eq:adaptive}{{1}{8}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Validation}{8}{}\protected@file@percent }
+\newlabel{sec:validation}{{8}{8}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Hyperparameter Selection (Leakage-Free)}{8}{}\protected@file@percent }
+\newlabel{sec:hyp}{{8.1}{8}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Validation ratio (mean $\pm $ std, 4 seeds) for $c$ selection; test ratio on seed 9999.}}{8}{}\protected@file@percent }
+\newlabel{tab:ctuning}{{3}{8}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Cross-Validation (5 Seeds)}{8}{}\protected@file@percent }
+\newlabel{sec:cv}{{8.2}{8}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Cross-validation across 5 seeds $\{$9999, 1111, 2222, 3333, 4444$\}$. Ratio $< 1.0$ means fewer BTs than DSATUR. DSATUR ratio is 1.000 by definition.}}{8}{}\protected@file@percent }
+\newlabel{tab:crossval}{{4}{8}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Bootstrap Confidence Intervals}{9}{}\protected@file@percent }
+\newlabel{sec:boot}{{8.3}{9}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Bootstrap 95\% CI for BT ratio on seed-9999 holdout. $\dagger $ CI crosses 1.0 (not individually significant at this scale).}}{9}{}\protected@file@percent }
+\newlabel{tab:bootstrap}{{5}{9}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}Ablation Study}{9}{}\protected@file@percent }
+\newlabel{sec:ablation}{{9}{9}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Feature ablation via proxy heuristics. $\dagger $ CI crosses 1.0; $\ddagger $ point estimate only (no $n=30$ bootstrap run). Values: point estimate $[lower, upper]$. $n=50/100$ sat-only CIs from paired bootstrap $B=10{,}000$ on the seed-9999 holdout.}}{9}{}\protected@file@percent }
+\newlabel{tab:ablation}{{6}{9}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Bootstrap 95\% CIs for BT ratio vs.\ DSATUR (seed-9999 holdout, $B=10{,}000$ paired resamplings; x-axis clipped at 1.5). Shaded rows indicate CIs lying entirely below 1.0. At $n\geq 50$, \texttt  {adaptive\_c5.0} achieves individual significance with the tightest CI of any heuristic. IDO's CI at $n=100$ extends to 3.1 (annotated), reflecting its catastrophic scale failure.}}{10}{}\protected@file@percent }
+\newlabel{fig:bootstrap_ci}{{2}{10}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10}Mechanism of Improvement}{10}{}\protected@file@percent }
+\newlabel{sec:mechanism}{{10}{10}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces BT ratio (\texttt  {adaptive\_c5.0} / DSATUR) per graph type and size (seed-9999 holdout; ratio $< 1.0$ means improvement). Gains are ER-concentrated and grow with $n$ (ER ratio: $0.93 \to 0.76 \to 0.59$). Planted-partition improvements diminish at $n \geq 50$. Regular graphs are unaffected ($\Delta \deg = 0$ collapses both heuristics to saturation-only, giving ratio $= 1.0$ by construction).}}{11}{}\protected@file@percent }
+\newlabel{fig:per_type}{{3}{11}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {11}Discussion}{11}{}\protected@file@percent }
+\newlabel{sec:discussion}{{11}{11}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12}Conclusion}{12}{}\protected@file@percent }
+\newlabel{sec:conclusion}{{12}{12}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Notation Reference}{13}{}\protected@file@percent }
+\newlabel{app:notation}{{A}{13}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Notation used throughout the paper.}}{13}{}\protected@file@percent }
+\newlabel{tab:notation}{{7}{13}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B}Fitness Function Formulation Details}{13}{}\protected@file@percent }
+\newlabel{app:fitness}{{B}{13}{}{}{}}
+\bibstyle{acm}
+\bibdata{main}
+\bibcite{achlioptas1999sharp}{1}
+\@writefile{toc}{\contentsline {section}{\numberline {C}Future Work}{14}{}\protected@file@percent }
+\newlabel{app:future}{{C}{14}{}{}{}}
+\bibcite{apt2007constraint}{2}
+\bibcite{boussemart2004boosting}{3}
+\bibcite{brelaz1979new}{4}
+\bibcite{burke2003hyper}{5}
+\bibcite{burke2007automatic}{6}
+\bibcite{cheeseman1991hard}{7}
+\bibcite{contrerasbolton2013automatically}{8}
+\bibcite{douiri2012coloring}{9}
+\bibcite{fortunato2010community}{10}
+\bibcite{fukunaga2008automated}{11}
+\bibcite{garey1979computers}{12}
+\bibcite{gent1996empirical}{13}
+\bibcite{haralick1980increasing}{14}
+\bibcite{hogg1996refining}{15}
+\bibcite{holland1983stochastic}{16}
+\bibcite{koza1992genetic}{17}
+\bibcite{leighton1979graph}{18}
+\bibcite{lewis2015guide}{19}
+\bibcite{mitchell1992hard}{20}
+\bibcite{schmidt2009distilling}{21}
+\bibcite{song2022learning}{22}
+\bibcite{welsh1967upper}{23}
+\gdef \@abspage@last{15}
