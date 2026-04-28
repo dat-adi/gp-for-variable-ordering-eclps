@@ -4,7 +4,7 @@ TRACES   := data/corpus/traces_n30.json
 HOLDOUT  := data/holdout/n30.json
 CONFIG   := config.yaml
 
-.PHONY: all corpus holdout holdout-all train eval plots clean migrate clean-models
+.PHONY: all corpus holdout holdout-all train train-fresh eval plots clean migrate clean-models
 
 # ── Default: full pipeline ────────────────────────────────────────────────────
 all: corpus holdout-all train eval
@@ -25,6 +25,8 @@ holdout: $(HOLDOUT)
 
 holdout-all: $(CONFIG) src/graph_gen.py
 	$(PYTHON) gen_holdout.py --all-seeds
+	$(PYTHON) gen_holdout.py --n-vertices 50 --all-seeds
+	$(PYTHON) gen_holdout.py --n-vertices 100 --all-seeds
 	$(PYTHON) evaluate.py --n-vertices 30
 	$(PYTHON) evaluate.py --n-vertices 50
 	$(PYTHON) evaluate.py --n-vertices 100
@@ -41,6 +43,10 @@ plots:
 # ── Stage 3: run GP training → saves models/ + experiments/ ──────────────────
 train: $(TRACES) $(CONFIG) train.py
 	$(PYTHON) train.py --config $(CONFIG)
+
+# ── Experiment A: fresh-corpus-per-generation variant ─────────────────────────
+train-fresh: train.py config_fresh.yaml
+	$(PYTHON) train.py --config config_fresh.yaml
 
 # ── Evaluate latest model(s) on the holdout benchmark ────────────────────────
 eval: $(HOLDOUT)

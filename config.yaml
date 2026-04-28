@@ -31,6 +31,7 @@ fitness:
   bt_corpus_seed: 7777
   bt_timeout: 15       # ECLiPSe timeout per graph (seconds)
   bt_parsimony: 0.1    # BT penalty per tree node (tie-breaking only)
+  fresh_corpus: false  # regenerate corpus each generation (disables cache; set true to test overfitting)
 
 graph:
   phase_transition_ratio: 2.35

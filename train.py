@@ -290,6 +290,13 @@ def evolve(cfg: Config) -> tuple[list[Node], list[float], list[dict]]:
         )
 
     for gen in range(ec.n_generations):
+        if fc.fresh_corpus:
+            bt_graphs = gen_mixed_corpus(
+                cfg.corpus.n_vertices, fc.bt_corpus_size,
+                base_seed=fc.bt_corpus_seed + gen,
+            )
+            graph_types = [g["graph_type"] for g in bt_graphs]
+            bt_cache.clear()
         _record_gen(gen)
         for isl_idx in range(ec.n_islands):
             islands[isl_idx], island_fitnesses[isl_idx] = _evolve_island(

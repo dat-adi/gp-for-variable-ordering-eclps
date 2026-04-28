@@ -1,0 +1,24 @@
+{
+  "experiment_id": "exp_017",
+  "rank": 3,
+  "tree_repr": "sub(deg, deg_std)",
+  "tree_size": 3,
+  "train_fitness": -5.35,
+  "val_mean_bt": 5.15,
+  "tree": {
+    "op": "sub",
+    "const_val": null,
+    "children": [
+      {
+        "op": "deg",
+        "const_val": null,
+        "children": []
+      },
+      {
+        "op": "deg_std",
+        "const_val": null,
+        "children": []
+      }
+    ]
+  }
+}

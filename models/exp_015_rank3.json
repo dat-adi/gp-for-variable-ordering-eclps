@@ -1,0 +1,178 @@
+{
+  "experiment_id": "exp_015",
+  "rank": 3,
+  "tree_repr": "mul(add(max2(sub(deg_std, deg_range), sub(deg_std, sat)), min2(mul(dom, deg), add(-3.654, sat))), sub(protected_div(max2(-2.853, dom), add(3.920, -2.748)), protected_div(min2(3.608, deg), sub(0.572, -1.727))))",
+  "tree_size": 31,
+  "train_fitness": -8.9,
+  "val_mean_bt": 9.5,
+  "tree": {
+    "op": "mul",
+    "const_val": null,
+    "children": [
+      {
+        "op": "add",
+        "const_val": null,
+        "children": [
+          {
+            "op": "max2",
+            "const_val": null,
+            "children": [
+              {
+                "op": "sub",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "deg_std",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "deg_range",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "sub",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "deg_std",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "sat",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "min2",
+            "const_val": null,
+            "children": [
+              {
+                "op": "mul",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "dom",
+                    "const_val": null,
+                    "children": []
+                  },
+                  {
+                    "op": "deg",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "add",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": -3.654023504195348,
+                    "children": []
+                  },
+                  {
+                    "op": "sat",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "op": "sub",
+        "const_val": null,
+        "children": [
+          {
+            "op": "protected_div",
+            "const_val": null,
+            "children": [
+              {
+                "op": "max2",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": -2.852978636876543,
+                    "children": []
+                  },
+                  {
+                    "op": "dom",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "add",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": 3.9201694469416513,
+                    "children": []
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": -2.7480794140618716,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "protected_div",
+            "const_val": null,
+            "children": [
+              {
+                "op": "min2",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": 3.607756869793654,
+                    "children": []
+                  },
+                  {
+                    "op": "deg",
+                    "const_val": null,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "op": "sub",
+                "const_val": null,
+                "children": [
+                  {
+                    "op": "__const__",
+                    "const_val": 0.5723992039328039,
+                    "children": []
+                  },
+                  {
+                    "op": "__const__",
+                    "const_val": -1.7270063156633175,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

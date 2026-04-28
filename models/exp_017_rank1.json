@@ -1,0 +1,35 @@
+{
+  "experiment_id": "exp_017",
+  "rank": 1,
+  "tree_repr": "protected_div(sub(deg, dom), deg_std)",
+  "tree_size": 5,
+  "train_fitness": -4.8,
+  "val_mean_bt": 5.15,
+  "tree": {
+    "op": "protected_div",
+    "const_val": null,
+    "children": [
+      {
+        "op": "sub",
+        "const_val": null,
+        "children": [
+          {
+            "op": "deg",
+            "const_val": null,
+            "children": []
+          },
+          {
+            "op": "dom",
+            "const_val": null,
+            "children": []
+          }
+        ]
+      },
+      {
+        "op": "deg_std",
+        "const_val": null,
+        "children": []
+      }
+    ]
+  }
+}

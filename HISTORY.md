@@ -2915,3 +2915,372 @@ pattern driven by great ER/planted performance but catastrophic regular performa
    `deg_range = 0` and switching to pure sat, or (b) using `alpha = c / deg_std(G)`
    (which is 0 on regular graphs, making the term vanish) as the adaptive coefficient
    instead of `c / deg_range`. Neither variant has been tested.
+
+---
+
+## Holdout size correction + re-baseline (2026-04-27)
+
+### Background
+
+A discrepancy was identified between the holdout sizes assumed in the paper and
+what was actually used in evaluation:
+
+| Size | Paper claimed | Actual data file |
+|---|---|---|
+| n=30 | 60 graphs (20/type) | **150 graphs** (50/type) — `n30.json` regenerated on Apr 23 |
+| n=50 | 60 graphs (20/type) | 60 graphs (20/type) — unchanged |
+| n=100 | 60 graphs (20/type) | 60 graphs (20/type) — unchanged |
+
+The paper's Section 3.1 has been corrected to state 150 graphs for n=30 and 60 for
+n=50/n=100. The bootstrap section was updated to reflect the per-size discrepancy.
+`gen_holdout.py --all-seeds` and the `holdout-all` Makefile target have been updated
+to regenerate all three sizes to 150 graphs; the n=50 and n=100 regeneration is
+pending a `make holdout-all` run.
+
+### Bootstrap CI results — pre-Experiment-A baseline
+
+The following results are the current state before any Experiment A (fresh-corpus)
+changes. n=30 uses the 150-graph holdout; n=50 and n=100 use the 60-graph holdout.
+All runs: B=10,000 paired resamplings, seed=0.
+
+#### n=30 (150 graphs, seed 9999)
+
+| Method | Ratio | 95% CI | Win% | Lose% |
+|---|---|---|---|---|
+| adaptive_c5.0 | 0.956 | [0.918, 0.996] | 13.3 | 3.3 |
+| adaptive_c2.0 | 0.987 | [0.976, 0.995] | 6.0 | 0.0 |
+| adaptive_c1.0 | 1.000 | [1.000, 1.000] | 0.0 | 0.0 |
+| res_dsatur | 0.986 | [0.967, 1.003] † | 4.7 | 0.7 |
+| ido | 0.990 | [0.911, 1.094] † | 13.3 | 10.0 |
+| hybrid_dsatur | 1.002 | [0.935, 1.082] † | 8.7 | 11.3 |
+| dblac_static | 1.039 | [0.928, 1.155] † | 24.0 | 27.3 |
+| sat_resdeg_a0.50 | 0.955 | [0.895, 1.022] † | 23.3 | 6.0 |
+| sat_resdeg_a1.00 | 1.276 | [0.949, 1.826] † | 24.0 | 27.3 |
+| adaptive_resdeg_c1.0 | 1.156 | [0.879, 1.674] † | 10.7 | 12.0 |
+| adaptive_resdeg_c2.0 | 1.285 | [0.893, 2.016] † | 18.7 | 22.7 |
+| adaptive_resdeg_c5.0 | 1.340 | [0.922, 2.089] † | 23.3 | 33.3 |
+| rlf_static | 4.524 | [3.744, 5.402] | 18.7 | 65.3 |
+
+† CI crosses 1.0 (not individually significant).
+
+#### n=50 (60 graphs, seed 9999)
+
+| Method | Ratio | 95% CI | Win% | Lose% |
+|---|---|---|---|---|
+| adaptive_c5.0 | 0.917 | [0.878, 0.954] | 20.7 | 2.7 |
+| adaptive_c2.0 | 0.983 | [0.970, 0.993] | 8.7 | 0.7 |
+| adaptive_c1.0 | 1.000 | [1.000, 1.000] | 0.0 | 0.0 |
+| res_dsatur | 0.978 | [0.954, 0.997] | 5.3 | 0.7 |
+| ido | 1.003 | [0.909, 1.137] † | 13.3 | 10.7 |
+| hybrid_dsatur | 1.079 | [0.965, 1.240] † | 6.0 | 14.0 |
+| dblac_static | 1.111 | [0.986, 1.245] † | 24.7 | 32.7 |
+| sat_resdeg_a0.50 | 0.934 | [0.868, 1.004] † | 26.7 | 10.7 |
+| sat_resdeg_a1.00 | 1.927 | [1.100, 3.128] | 26.0 | 30.0 |
+| adaptive_resdeg_c1.0 | 1.739 | [0.973, 2.937] † | 6.7 | 10.0 |
+| adaptive_resdeg_c2.0 | 18.783 | [0.935, 55.741] † | 18.7 | 26.0 |
+| adaptive_resdeg_c5.0 | 18.771 | [0.921, 55.585] † | 24.0 | 32.7 |
+| rlf_static | 7.273 | [5.472, 10.090] | 10.0 | 72.0 |
+
+#### n=100 (60 graphs, seed 9999)
+
+| Method | Ratio | 95% CI | Win% | Lose% |
+|---|---|---|---|---|
+| adaptive_c5.0 | 0.867 | [0.827, 0.906] | 30.9 | 2.0 |
+| adaptive_c2.0 | 0.974 | [0.960, 0.987] | 20.1 | 2.7 |
+| adaptive_c1.0 | 1.000 | [1.000, 1.000] | 0.0 | 0.0 |
+| res_dsatur | 0.971 | [0.911, 1.044] † | 14.8 | 5.4 |
+| ido | 1.843 | [1.056, 3.022] | 21.5 | 26.2 |
+| hybrid_dsatur | 1.942 | [1.221, 2.892] | 13.4 | 30.9 |
+| dblac_static | 1.063 | [0.903, 1.248] † | 40.8 | 33.3 |
+| sat_resdeg_a0.50 | 0.865 | [0.772, 0.963] | 40.3 | 16.8 |
+| sat_resdeg_a1.00 | 1.083 | [0.934, 1.238] † | 38.8 | 30.6 |
+| adaptive_resdeg_c1.0 | 0.993 | [0.919, 1.080] † | 17.0 | 7.5 |
+| adaptive_resdeg_c2.0 | 10.656 | [2.498, 22.004] | 28.3 | 29.7 |
+| adaptive_resdeg_c5.0 | 10.534 | [2.311, 21.917] | 33.8 | 32.4 |
+| rlf_static | 6.479 | [5.297, 7.700] | 24.2 | 61.7 |
+
+### Comparison to prior paper numbers
+
+The paper's bootstrap table was computed before the n=30 holdout was corrected to
+150 graphs. The n=30 CI for `adaptive_c5.0` is unchanged ([0.918, 0.996]) because
+the 150-graph holdout was already in place when those results were produced.
+The n=50 and n=100 CIs shifted relative to the paper:
+
+| Size | Paper CI | Updated CI | Direction |
+|---|---|---|---|
+| n=50 | [0.861, 0.979] | [0.878, 0.954] | Tighter upper bound |
+| n=100 | [0.797, 0.920] | [0.827, 0.906] | Tighter both ends |
+
+The paper's bootstrap table and figure need to be updated with the new n=50/n=100
+numbers once `make holdout-all` has been run to regenerate the 150-graph holdouts
+for those sizes.
+
+### Key observations
+
+- **`adaptive_c5.0` remains the best heuristic at all scales** with CIs entirely
+  below 1.0 and lose% ≤ 3.3% at n=30, ≤ 2.7% at n=50, ≤ 2.0% at n=100.
+- **`res_dsatur` is the safest conservative alternative**: CI just crosses 1.0 at
+  n=30 (ratio 0.986) but is clearly significant at n=50 (CI [0.954, 0.997]).
+  At n=100 the CI crosses 1.0 again (0.971, [0.911, 1.044]).
+- **`adaptive_resdeg_c2.0/c5.0` catastrophically fail at n=50/100** with mean ratios
+  of ~18 and ~10 respectively, driven by the regular-graph blow-up documented in the
+  previous experiment. Their wide CIs (lower bound near 1.0, upper bound >50) reflect
+  extreme per-instance variance.
+- **`sat_resdeg_a0.50`** (fixed α, residual degree) is competitive at n=100
+  (ratio 0.865, CI [0.772, 0.963]) but has much higher lose% (16.8%) than
+  `adaptive_c5.0` (2.0%) — confirming the adaptive normalization is essential.
+
+---
+
+## Experiment A — Fresh corpus per generation (2026-04-27)
+
+### Motivation
+
+The professor identified that a fixed 12-graph BT training corpus risks overfitting
+to those specific instances, particularly given the high BT variance of ER
+phase-transition graphs. Generating a new corpus each generation exposes the
+population to a wider distribution of instances and prevents any individual from
+overfitting to the fixed set.
+
+### Changes made
+
+| File | Change |
+|---|---|
+| `src/config.py` | Added `fresh_corpus: bool = False` to `FitnessConfig` |
+| `config.yaml` | Added `fresh_corpus: false` (default off, fixed-corpus behaviour preserved) |
+| `train.py` | In `evolve()`: regenerate `bt_graphs` and clear `bt_cache` at start of each generation when `fresh_corpus=True` |
+| `config_fresh.yaml` | New config file with `fresh_corpus: true`, `n_generations: 100` (halved to offset ~3–4× ECLiPSe call increase from disabled cache) |
+| `Makefile` | Added `train-fresh` target using `config_fresh.yaml` |
+
+### Expected cost
+
+With `fresh_corpus=True` the repr-based fitness cache is cleared each generation,
+so every individual must be re-evaluated every generation (no cache hits).
+Pop=50, 100 generations, 12 graphs: ~60,000 ECLiPSe calls vs ~36,000 for the
+fixed-corpus baseline at 200 generations — roughly comparable wall-clock time.
+
+### Run command
+
+```bash
+make train-fresh
+# then evaluate:
+uv run python evaluate.py --n-vertices 30  models/exp_NNN_rank1.json
+uv run python evaluate.py --n-vertices 100 models/exp_NNN_rank1.json
+```
+
+### Results (exp_015)
+
+#### Evolved models
+
+| Rank | Formula | Size | val_mean_bt |
+|---|---|---|---|
+| 1 | `deg` | 1 | 5.15 |
+| 2 | `protected_div(deg, 0.859)` | 3 | 5.15 |
+| 3 | `mul(add(max2(sub(deg_std, deg_range), sub(deg_std, sat)), min2(mul(dom, deg), add(-3.654, sat))), sub(protected_div(max2(-2.853, dom), add(3.920, -2.748)), protected_div(min2(3.608, deg), sub(0.572, -1.727))))` | 31 | 9.5 |
+
+Rank 1 and rank 2 are the same ordering: `deg / 0.859` is a constant rescaling of
+`deg` and produces identical vertex rankings. Rank 3 is the only complex formula
+(uses `deg_std`, `deg_range`, `sat`, `dom`) but performed worst of the three.
+The fresh-corpus run converged entirely to degree ordering.
+
+#### Evaluation results
+
+**n=30 (150 graphs)**
+
+| Method | Mean BT | Ratio | Win% | Tie% | Los% | ER | Planted | Regular |
+|---|---|---|---|---|---|---|---|---|
+| dsatur | 9.4 | 1.000 | — | — | — | 11.3 | 8.6 | 8.4 |
+| adaptive_c5.0 | 7.5 | 0.956 | 13.3 | 83.3 | 3.3 | 7.5 | 6.6 | 8.4 |
+| **exp_015_r1** | **6.3** | 1.198 | 24.0 | 49.3 | 26.7 | 7.5 | 5.8 | 5.6 |
+
+**n=100 (60 graphs)**
+
+| Method | Mean BT | Ratio | Win% | Tie% | Los% | ER | Planted | Regular |
+|---|---|---|---|---|---|---|---|---|
+| dsatur | 102.0 | 1.000 | — | — | — | 285.2 | 4.0 | 15.1 |
+| adaptive_c5.0 | 54.8 | 0.867 | 30.9 | 67.1 | 2.0 | 144.4 | 4.1 | 15.1 |
+| **exp_015_r1** | **32.3** | 0.976 | 40.8 | 29.3 | 29.9 | 79.3 | 6.8 | 9.9 |
+
+#### Interpretation
+
+**At n=30:** `exp_015_r1` has the lowest arithmetic mean BT (6.3 vs adaptive_c5.0's
+7.5), but ratio 1.198 > 1 means it is worse than DSATUR on a per-graph basis.
+The low mean is pulled down by graphs where `deg` happens to work well; the 26.7%
+loss rate reveals the other side of that distribution.
+
+**At n=100:** `exp_015_r1` achieves the lowest mean BT of every heuristic evaluated
+(32.3 vs adaptive_c5.0's 54.8 and DSATUR's 102.0). The gain is driven almost
+entirely by ER graphs (79.3 vs DSATUR 285.2 — a 72% reduction). However, loss%
+is 29.9% vs adaptive_c5.0's 2.0%, confirming higher per-graph variance.
+
+**The risk trade-off:** `exp_015_r1` (`deg`) wins more graphs decisively but also
+loses nearly a third of them. `adaptive_c5.0` wins fewer graphs but almost never
+loses. On expected value (arithmetic mean BT), `deg` wins at n=100; on worst-case
+robustness, `adaptive_c5.0` is far superior.
+
+**Why `deg` works at scale on ER:** Near the phase transition at n=100, degree
+heterogeneity dominates. High-degree vertices accumulate constraint faster; coloring
+them first forces propagation early and prunes more of the search tree before
+backtracking. DSATUR's saturation priority only helps once coloring is underway —
+at n=100 ER, choosing by global degree from the start appears to be the stronger
+signal.
+
+#### Degenerate convergence finding
+
+The fresh corpus produced a depth-1 tree (a single terminal) in both rank-1 and
+rank-2 positions. The only complex formula (rank 3) performed worse. This is
+convergence to a degenerate attractor, not discovery of a novel heuristic.
+
+The fresh corpus successfully prevented fixed-instance overfitting (the professor's
+concern) but introduced a more rugged fitness landscape — different 12 graphs each
+generation means no formula can specialise to a fixed set. The population responded
+by drifting toward the simplest formula that is robustly competitive across many
+random instances, which is `deg`. This is a stable attractor because degree ordering
+is widely effective and simple enough that no random perturbation can consistently
+dislodge it.
+
+**Conclusion:** Experiment A answered the overfitting concern but revealed a
+landscape-ruggedness failure mode. The practical result — `deg` alone halves mean
+BT vs DSATUR at n=100 — is notable independent of the GP machinery, but the GP
+did not "discover" it in any meaningful sense; it collapsed to a terminal that was
+already in the function set.
+
+---
+
+## Experiment B — if_gt comparison operator (2026-04-27)
+
+### Motivation
+
+The professor noted the function set contains no comparison operators. The only
+way to express conditional structure is through `max2`/`min2`, which are smooth
+blends rather than true branches. Without branching, the GP cannot evolve formulas
+like "if saturation is high, prioritize sat; otherwise prioritize deg" — the exact
+kind of adaptive logic that `adaptive_c5.0` encodes by hand. `if_gt(a, b, c, d)`
+evaluates to `c` when `a > b`, otherwise `d`, adding a genuine conditional to the
+function set.
+
+### Changes made
+
+| File | Change |
+|---|---|
+| `src/gp_tree.py` | Added `"if_gt"` to `FUNCTION_NAMES` |
+| `src/gp_tree.py` | Added `_op_arity(op)` helper: returns 4 for `if_gt`, 2 for all others |
+| `src/gp_tree.py` | `_full_tree` / `_grow_tree`: use `_op_arity` to generate correct child count |
+| `src/gp_tree.py` | `Node.evaluate()`: handles 4-child if_gt before binary-op dispatch |
+| `src/gp_tree.py` | `Node.__repr__()`: generalized from hardcoded `a, b` unpack to n-arity join |
+| `src/gp_tree.py` | Added `_tree_to_ecl_stmts()`: recursive codegen returning `(pre_stmts, expr)` |
+| `src/gp_tree.py` | `_GP_SELECT_TEMPLATE`: replaced `Score is {expr}.` with `{body}` |
+| `src/gp_tree.py` | `generate_ecl_solver()`: uses `_tree_to_ecl_stmts` instead of `tree_to_ecl_expr` |
+| `src/gp_tree.py` | `tree_to_ecl_expr()`: added guard raising clear error if called on `if_gt` node |
+
+### ECLiPSe codegen
+
+`if_gt` cannot be inlined into ECLiPSe's `is/2` arithmetic evaluator (which is
+purely functional). Instead, each `if_gt` node generates a conditional goal with
+a fresh `IfGtTmpN` variable, and the goal is prepended before the final
+`Score is` line. Example — `if_gt(sat, deg, sat, deg)`:
+
+```prolog
+gp_vertex_score(AdjList, AssignedColors, ColorVarStructs, V, Score) :-
+    degree(V, AdjList, Deg0),
+    saturation(V, AdjList, AssignedColors, Sat0),
+    domain_size(ColorVarStructs, V, Dom0),
+    Deg is float(Deg0), Sat is float(Sat0), Dom is float(Dom0),
+    (Sat > Deg -> IfGtTmp0 is Sat ; IfGtTmp0 is Deg),
+    Score is IfGtTmp0.
+```
+
+Nested `if_gt` nodes produce sequential goals with incrementing Tmp indices.
+Trees with no `if_gt` produce unchanged `Score is {expr}.` output — no regression
+to existing experiments.
+
+### Run command
+
+```bash
+make train
+# then evaluate:
+uv run python evaluate.py --n-vertices 30  models/exp_NNN_rank1.json
+uv run python evaluate.py --n-vertices 100 models/exp_NNN_rank1.json
+```
+
+### What to expect
+
+`if_gt` allows GP to express "if sat > deg, score as sat; else score as deg" —
+precisely the class of adaptive heuristics that `adaptive_c5.0` encodes manually.
+The main risk is that 4-arity operators make trees grow larger and the search space
+roughly doubles (7 operators → 1/7 of initialisations pick if_gt, each consuming
+4 subtree slots instead of 2), which may slow convergence. The parsimony penalty
+and `MAX_TREE_DEPTH` cap provide some control over bloat.
+
+### Results (exp_017, n=100)
+
+#### Evolved models
+
+| Rank | Formula | Effective ordering |
+|---|---|---|
+| 1 | `protected_div(sub(deg, dom), deg_std)` | `deg + sat` (equal weight) |
+| 2 | `deg` | `deg` |
+| 3 | `sub(deg, deg_std)` | `deg` (deg_std is graph-constant) |
+
+`if_gt` does not appear in any of the top-3. Rank 2 and rank 3 are both pure
+degree ordering — the same attractor as Experiment A. Rank 3's `sub(deg, deg_std)`
+subtracts a graph-level constant from every vertex score, leaving rankings
+unchanged.
+
+Rank 1 is the novel result. `dom = 3 - sat`, so:
+
+```
+(deg - dom) / deg_std
+= (deg - (3 - sat)) / deg_std
+= (deg + sat - 3) / deg_std
+```
+
+`deg_std` and `-3` are graph-level constants — they do not change vertex orderings
+within a graph. The effective formula is `deg + sat`, an equal-weight combination
+of static degree and saturation. This is distinct from DSATUR (`sat × 1000 + deg`,
+saturation-first) and from pure `deg`.
+
+#### Evaluation (n=100, 60 graphs)
+
+| Method | Mean BT | Ratio | Win% | Tie% | Los% | ER | Planted | Regular |
+|---|---|---|---|---|---|---|---|---|
+| dsatur | 102.0 | 1.000 | — | — | — | 285.2 | 4.0 | 15.1 |
+| adaptive_c5.0 | 54.8 | 0.867 | 30.9 | 67.1 | 2.0 | 144.4 | 4.1 | 15.1 |
+| **exp_017_r1** | **46.8** | 0.940 | 31.5 | 55.0 | 13.4 | 119.5 | 5.3 | 15.1 |
+| exp_017_r2 (`deg`) | 32.3 | 0.976 | 40.8 | 29.3 | 29.9 | 79.3 | 6.8 | 9.9 |
+| exp_017_r3 (`deg`) | 32.3 | 0.976 | 40.8 | 29.3 | 29.9 | 79.3 | 6.8 | 9.9 |
+
+#### Interpretation
+
+**Rank 1 sits between the two known extremes:**
+
+- Better mean BT than `adaptive_c5.0` (46.8 vs 54.8)
+- Worse ratio than `adaptive_c5.0` (0.940 vs 0.867)
+- Far better loss rate than pure `deg` (13.4% vs 29.9%)
+- Worse mean BT than pure `deg` (46.8 vs 32.3)
+
+`adaptive_c5.0` achieves its 2.0% loss rate through adaptive normalization:
+`sat + (5/deg_range) × deg` weights degree less aggressively when the graph is
+heterogeneous. `deg + sat` lacks this modulation — when degree variance is high
+and the degree signal is noisy, equal weighting causes more losses. The GP found
+the right ingredients (degree + saturation) but without the adaptive calibration
+that `adaptive_c5.0` encodes explicitly.
+
+**`if_gt` was not used despite being available.** The most likely causes:
+
+1. *Parsimony pressure*: `if_gt` nodes cost 4 child slots. A 5-node formula with
+   `if_gt` at the root is penalized as much as a 5-node formula with two levels
+   of binary ops. The fitness signal on 12 graphs likely cannot reliably reward
+   the added complexity.
+2. *Attractor dominance*: `deg` and `deg + sat` are strong attractors. The
+   population converges to them before `if_gt` subtrees can be assembled into
+   something competitively beneficial.
+3. *Search space expansion*: Adding `if_gt` roughly doubles the function-set
+   size, making useful conditionals harder to discover without a richer
+   fitness signal.
+
+**Conclusion:** Experiment B confirmed that the GP can combine degree and
+saturation but cannot yet modulate the combination adaptively. The missing piece
+is a graph-level signal (`deg_range` or equivalent) inside an `if_gt` condition —
+exactly the structure of `adaptive_c5.0`. With the current 12-graph corpus and
+parsimony pressure, that structure is not reliably discoverable.

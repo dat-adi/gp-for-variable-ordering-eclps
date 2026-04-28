@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 
 FEATURE_NAMES = ["deg", "sat", "dom", "deg_range", "deg_std"]
-FUNCTION_NAMES = ["add", "sub", "mul", "protected_div", "max2", "min2"]
+FUNCTION_NAMES = ["add", "sub", "mul", "protected_div", "max2", "min2", "if_gt"]
 MAX_DEPTH = 4
 MAX_TREE_DEPTH = MAX_DEPTH * 2   # hard cap on offspring depth to prevent bloat
 ERC_LOW, ERC_HIGH = -5.0, 5.0
@@ -54,6 +54,13 @@ class Node:
         if self.op == "__const__":
             return self.const_val
 
+        if self.op == "if_gt":
+            a = self.children[0].evaluate(features)
+            b = self.children[1].evaluate(features)
+            c = self.children[2].evaluate(features)
+            d = self.children[3].evaluate(features)
+            return c if a > b else d
+
         a = self.children[0].evaluate(features)
         b = self.children[1].evaluate(features)
 
@@ -92,8 +99,7 @@ class Node:
             return f"{self.const_val:.3f}"
         if self.is_leaf():
             return self.op
-        a, b = self.children
-        return f"{self.op}({a!r}, {b!r})"
+        return f"{self.op}({', '.join(repr(c) for c in self.children)})"
 
     # ─── JSON serialization ───────────────────────────────────────────────────
 
@@ -128,6 +134,10 @@ def _random_function(rng: random.Random) -> str:
     return rng.choice(FUNCTION_NAMES)
 
 
+def _op_arity(op: str) -> int:
+    return 4 if op == "if_gt" else 2
+
+
 # ─── Tree generation ──────────────────────────────────────────────────────────
 
 
@@ -137,8 +147,8 @@ def _full_tree(depth: int, rng: random.Random, erc_low: float = ERC_LOW, erc_hig
         return _random_leaf(rng, erc_low, erc_high)
     op = _random_function(rng)
     return Node(op=op, children=[
-        _full_tree(depth - 1, rng, erc_low, erc_high),
-        _full_tree(depth - 1, rng, erc_low, erc_high),
+        _full_tree(depth - 1, rng, erc_low, erc_high)
+        for _ in range(_op_arity(op))
     ])
 
 
@@ -153,8 +163,8 @@ def _grow_tree(
         return _random_leaf(rng, erc_low, erc_high)
     op = _random_function(rng)
     return Node(op=op, children=[
-        _grow_tree(max_depth, rng, current_depth + 1, erc_low, erc_high),
-        _grow_tree(max_depth, rng, current_depth + 1, erc_low, erc_high),
+        _grow_tree(max_depth, rng, current_depth + 1, erc_low, erc_high)
+        for _ in range(_op_arity(op))
     ])
 
 
@@ -321,6 +331,8 @@ def tree_to_ecl_expr(node: Node, constants: dict = None) -> str:
         return "DegStd"
     if node.op == "__const__":
         return f"{node.const_val:.6f}"
+    if node.op == "if_gt":
+        raise ValueError("if_gt cannot be inlined into is/2; use generate_ecl_solver which calls _tree_to_ecl_stmts")
 
     a = tree_to_ecl_expr(node.children[0], constants)
     b = tree_to_ecl_expr(node.children[1], constants)
@@ -340,6 +352,49 @@ def tree_to_ecl_expr(node: Node, constants: dict = None) -> str:
     raise ValueError(f"Unknown op: {node.op}")
 
 
+def _tree_to_ecl_stmts(
+    node: Node, constants: dict, counter: list
+) -> tuple[list[str], str]:
+    """
+    Recursively convert a GP tree to (pre_stmts, expr_str) where pre_stmts are
+    Prolog goals that must execute before the final `Score is expr_str` goal.
+    Binary ops produce no pre_stmts; if_gt produces a conditional goal and a
+    fresh TmpN variable that stands in for its value in the parent expression.
+    """
+    if constants and node.op in constants:
+        return [], f"{constants[node.op]:.6f}"
+    if node.op in ("deg", "sat", "dom", "deg_range", "deg_std", "__const__"):
+        return [], tree_to_ecl_expr(node, constants)
+    if node.op == "if_gt":
+        a, b, c, d = node.children
+        sa, ea = _tree_to_ecl_stmts(a, constants, counter)
+        sb, eb = _tree_to_ecl_stmts(b, constants, counter)
+        sc, ec = _tree_to_ecl_stmts(c, constants, counter)
+        sd, ed = _tree_to_ecl_stmts(d, constants, counter)
+        tmp = f"IfGtTmp{counter[0]}"
+        counter[0] += 1
+        cond = f"({ea} > {eb} -> {tmp} is {ec} ; {tmp} is {ed})"
+        return sa + sb + sc + sd + [cond], tmp
+    # binary ops
+    sa, ea = _tree_to_ecl_stmts(node.children[0], constants, counter)
+    sb, eb = _tree_to_ecl_stmts(node.children[1], constants, counter)
+    if node.op == "add":
+        expr = f"({ea} + {eb})"
+    elif node.op == "sub":
+        expr = f"({ea} - {eb})"
+    elif node.op == "mul":
+        expr = f"({ea} * {eb})"
+    elif node.op == "protected_div":
+        expr = f"({ea} / max(0.001, abs({eb})))"
+    elif node.op == "max2":
+        expr = f"max({ea}, {eb})"
+    elif node.op == "min2":
+        expr = f"min({ea}, {eb})"
+    else:
+        raise ValueError(f"Unknown op: {node.op}")
+    return sa + sb, expr
+
+
 _GP_SELECT_TEMPLATE = """\
 
 % ─── GP-evolved selection heuristic (Individual #{rank}) ─────────────────────
@@ -355,7 +410,7 @@ gp_vertex_score(AdjList, AssignedColors, ColorVarStructs, V, Score) :-
     saturation(V, AdjList, AssignedColors, Sat0),
     domain_size(ColorVarStructs, V, Dom0),
     Deg is float(Deg0), Sat is float(Sat0), Dom is float(Dom0),
-    Score is {expr}.
+    {body}
 """
 
 
@@ -375,11 +430,15 @@ def generate_ecl_solver(
     are baked directly into the arithmetic expression so no unbound Prolog
     variables remain.  Required whenever the tree uses deg_range or deg_std.
     """
-    expr = tree_to_ecl_expr(tree, constants=graph_constants)
+    stmts, expr = _tree_to_ecl_stmts(tree, graph_constants or {}, [0])
+    if stmts:
+        body = ",\n    ".join(stmts) + f",\n    Score is {expr}."
+    else:
+        body = f"Score is {expr}."
     gp_block = _GP_SELECT_TEMPLATE.format(
         rank=rank,
         tree_repr=repr(tree),
-        expr=expr,
+        body=body,
     )
 
     with open(template_path) as f:

@@ -1,0 +1,13 @@
+{
+  "experiment_id": "exp_015",
+  "rank": 1,
+  "tree_repr": "deg",
+  "tree_size": 1,
+  "train_fitness": -5.1499999999999995,
+  "val_mean_bt": 5.15,
+  "tree": {
+    "op": "deg",
+    "const_val": null,
+    "children": []
+  }
+}

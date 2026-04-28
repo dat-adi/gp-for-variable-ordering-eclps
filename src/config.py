@@ -53,6 +53,7 @@ class FitnessConfig:
     bt_corpus_seed: int = 7777    # distinct from train/val/holdout seeds
     bt_timeout: int = 15          # ECLiPSe timeout per graph (seconds)
     bt_parsimony: float = 0.1     # BT penalty per tree node (tie-breaking)
+    fresh_corpus: bool = False    # regenerate BT corpus each generation (disables cache)
 
 
 @dataclass
