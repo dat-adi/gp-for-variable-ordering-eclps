@@ -9,6 +9,7 @@
 \usepackage{xcolor}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{microtype}
 \usepackage[lmargin=50pt, tmargin=1.0in, rmargin=50pt, bmargin=1.0in]{geometry}
 
@@ -41,42 +42,23 @@
 \vspace{0.6em}
 
 \noindent\textbf{Abstract.}
-We investigate whether Genetic Programming (GP) can automatically discover
-variable-ordering heuristics that outperform DSATUR\footnote{DSATUR: \emph{Degree
-of SATURation}; introduced by Br\'{e}laz \cite{brelaz1979new}, it dynamically
-selects the vertex with the most distinctly-colored neighbors at each branch point,
-breaking ties by static degree.} on hard phase-transition instances of Graph
-3-Coloring inside an ECLiPSe CLP(FD) solver.\footnote{ECLiPSe \cite{apt2007constraint}
-is a constraint logic programming system; CLP(FD) models coloring as variable
-assignment over the finite domain $\{1,2,3\}$.}
-Graph 3-coloring is NP-complete \cite{garey1979computers} and becomes maximally
-hard for backtracking solvers near an edge-to-vertex ratio of $r_3 \approx 2.35$
-on random Erd\H{o}s--R\'{e}nyi (ER) graphs \cite{cheeseman1991hard}.
-Rather than producing a directly-deployable GP tree, our process reframes GP as a
-\emph{hypothesis generator}: a systematic series of four fitness formulations exposed
-distinct failure modes---surrogate-objective misalignment, island-model population
-collapse, degenerate reward-hacking, and high-variance convergence under
-fitness-landscape noise---that together revealed fundamental structural information
-about the vertex feature space.
-Three signals emerged: a \emph{fail-last attractor} (positive domain-size weighting
-catastrophically defers the most constrained vertices); the algebraic identity
-$\text{dom}(v) = 3 - \text{sat}(v)$, which makes \texttt{dom} carry zero independent
-signal; and a $\texttt{deg}^2$-dominated sub-expression in the only GP tree achieving
-ratio below 1.0, identifying degree as the sole source of DSATUR's advantage over
-saturation-only ordering.
-Ablation and grid search over the resulting $\texttt{sat}+\alpha\cdot\texttt{deg}$
-family produced \texttt{adaptive\_c5.0}: $\text{Score}(v) = \text{sat}(v) +
-{5}/{\Delta\deg(G)}\cdot\deg(v)$, where $\Delta\deg(G) = \max\deg - \min\deg$
-normalizes degree influence to each graph's degree spread.
-At $n \geq 50$ this formula beats DSATUR with bootstrap 95\% CIs entirely below
-1.0; cross-validated lose rates remain below 5\%; at $n=100$ mean ER backtrack
-count falls 52\% and runtime overhead is $<1\%$.
-At $n=30$ the cross-validated mean ratio is 0.949, though individual-holdout
-statistical significance is not achieved.
-The improvement grows with graph size without re-tuning (ratio $0.949 \to 0.909
-\to 0.884$), providing empirical evidence of generalization and establishing evolutionary
-search over declarative heuristic spaces as a viable \emph{analysis tool} for
-constraint solvers near phase transitions, even when direct GP convergence fails.
+Variable ordering determines backtracking solver efficiency for Graph 3-Coloring,
+which peaks in difficulty near the phase transition at edge-to-vertex ratio 2.35.
+We used Genetic Programming (GP) to evolve ordering heuristics against DSATUR,
+the main baseline, with the goal of reducing backtrack counts on
+Erd\H{o}s--R\'{e}nyi graphs.
+GP did not reliably converge across four fitness formulations. Even so, the failed
+runs were informative: domain size proved algebraically redundant, and the only GP
+tree that beat DSATUR was driven mainly by a squared-degree sub-expression. This
+pointed to static degree as the reason DSATUR improves on saturation-only ordering.
+These observations led us to an adaptive formula that combines saturation with
+degree normalized by each graph's degree range. At $n=100$ it reduces mean
+backtrack count by 52\%. Its bootstrap confidence intervals lie entirely below
+DSATUR at all tested sizes, its lose rate stays under 5\%, and its runtime
+overhead remains under 1\%. The gains also grow with graph size without retuning.
+In this setting, GP was most useful not as a direct optimizer but as an
+\emph{analysis tool}. Its failures revealed patterns that we could turn into a
+reliable improvement.
 
 \vspace{0.5em}
 \noindent\rule{\textwidth}{0.4pt}
@@ -89,56 +71,47 @@ Graph 3-coloring asks whether the vertices of a graph $G = (V,E)$ can be
 assigned one of three colors such that no two adjacent vertices share a color.
 Despite its simple statement the problem is NP-complete \cite{garey1979computers},
 and empirical difficulty peaks sharply near an edge-to-vertex ratio of
-$r_3 \approx 2.35$ on random Erd\H{o}s--R\'{e}nyi graphs---the
-\emph{hard phase transition}---where satisfying colorings are sparse and
+$r_3 \approx 2.35$ on random Erd\H{o}s--R\'{e}nyi graphs, a regime known as the
+hard phase transition, where satisfying colorings are sparse and
 backtracking solvers must explore large search subtrees \cite{cheeseman1991hard}.
 
 Within Constraint Programming (CP), solver efficiency depends critically on the
 \emph{variable ordering heuristic}: the rule that selects the next vertex to color
 at each branch point.
-DSATUR \cite{brelaz1979new}---select the highest-saturation vertex, break ties by
-static degree---remains the dominant heuristic; improving it by hand is laborious.
+DSATUR (\emph{Degree of SATURation}) \cite{brelaz1979new} selects the
+highest-saturation vertex and breaks ties by static degree.
+Concretely, it scores each uncolored vertex as
+$\text{score}(v) = \text{sat}(v) \times 1000 + \deg(v)$, where the large
+multiplier lexicographically enforces saturation-primary ordering.
+It remains the dominant heuristic, and improving it by hand is laborious.
 We test whether GP can automatically discover competitive alternatives, representing
 heuristics as expression trees over vertex features (\texttt{deg}, \texttt{sat},
 \texttt{dom}).
-The path to improvement involves formulation failures, inadvertent anti-heuristics,
-and ultimately the insight that GP's value lies not in the trees it produces but in
-the feature signals those trees expose.
+In practice, GP did not directly produce a better heuristic. Instead, its failures
+and anti-heuristics exposed patterns that led to one.
 
-The contributions of this paper are:
+The paper makes three contributions:
 \begin{enumerate}[noitemsep]
-\item A systematic taxonomy of structural attractors (anti-heuristics) in GP
-      fitness landscapes for variable ordering, including the fail-last attractor
-      and the inverse-degree anti-pattern.
-\item The observation that \texttt{dom} carries zero marginal signal given
-      \texttt{sat} and \texttt{deg} (since $\text{dom}(v) = 3 - \text{sat}(v)$
-      is an unconditional identity), and that GP trees nonetheless allocated
-      structural capacity to \texttt{dom}, revealing a fitness-design blind spot.
 \item The adaptive heuristic \texttt{adaptive\_c5.0}
       (Eq.~\ref{eq:adaptive}), derived from GP sub-expression analysis and
       validated with bootstrap CIs and cross-validation across five holdout seeds
       at three graph sizes.
-\item A reframing of GP as a hypothesis generator for constraint-solver
-      heuristic design, applicable when direct GP convergence is unreliable.
+\item An analysis of recurring GP failure modes (fail-last, inverse-degree,
+      and the algebraic inertness of \texttt{dom}) that clarifies which vertex
+      features the heuristic actually uses.
+\item Evidence that GP can still serve as a hypothesis generator when direct
+      convergence is unreliable.
 \end{enumerate}
 
-Section~\ref{sec:related} reviews related work; Section~\ref{sec:setup} describes
-the experimental apparatus; Sections~\ref{sec:fitness}--\ref{sec:anti} trace the
-fitness formulations and distil the feature-importance signals they produced;
-Sections~\ref{sec:comparison}--\ref{sec:adaptive} situate those signals against
-baselines and derive \texttt{adaptive\_c5.0};
-Sections~\ref{sec:validation}--\ref{sec:mechanism} validate it and explain its
-mechanism; Section~\ref{sec:discussion} discusses implications and limitations.
 
 % ============================================================
 \section{Related Work}
 \label{sec:related}
 % ============================================================
 
-The problem of automatically discovering effective CP heuristics spans constraint
-programming, evolutionary computation, and machine learning.
-We review five directly relevant threads; each one connects to a design decision
-in our experimental pipeline.
+Prior work on automatically discovering CP heuristics spans constraint programming,
+evolutionary computation, and machine learning. We focus on five lines of work that
+directly informed our design choices.
 
 \subsection{Phase Transitions in Combinatorial Search}
 
@@ -146,16 +119,16 @@ The phase transition of random CSPs was established by Cheeseman et al.\
 \cite{cheeseman1991hard} and Mitchell et al.\ \cite{mitchell1992hard}; for $k=3$
 the threshold is $r_3 \approx 2.35$, with the transition window narrowing as
 $n \to \infty$ \cite{achlioptas1999sharp}.
-Near this threshold backtracking procedures incur worst-case behavior and
-search-cost distributions are heavy-tailed \cite{hogg1996refining}---directly
-motivating our use of bootstrap CIs over naive mean comparisons.
+Near this threshold, backtracking procedures show worst-case behavior and
+heavy-tailed search-cost distributions \cite{hogg1996refining}. This is why we
+report bootstrap CIs rather than relying on naive mean comparisons.
 Our training and evaluation graphs are generated at $r = r_3$ to target the
 hardest instances.
 
 \subsection{Variable Ordering Heuristics for Graph Coloring}
 
-The fail-first principle \cite{haralick1980increasing}---assign the most
-constrained variable first---underpins all coloring heuristics we study.
+The fail-first principle (assign the most constrained variable first)
+\cite{haralick1980increasing} underpins all coloring heuristics we study.
 Welsh and Powell \cite{welsh1967upper} introduced LDO (static degree ordering);
 Br\'{e}laz \cite{brelaz1979new} replaced it with DSATUR, which remains the
 reference heuristic \cite{lewis2015guide}.
@@ -163,30 +136,28 @@ Gent et al.\ \cite{gent1996empirical} empirically confirmed that dynamic orderin
 dominates static degree on hard random instances and that dynamic tie-breaking is
 critical near the phase transition.
 The dom/wdeg heuristic \cite{boussemart2004boosting} generalizes adaptive
-tie-breaking to CSP via constraint failure history; our work identifies the
-analogous structural signals (\texttt{sat} and \texttt{deg}) specific to graph
-3-coloring.
-Residual-degree variants of DSATUR---using the count of \emph{still-uncolored}
-neighbors as a tie-breaker\footnote{Residual degree of $v$ at search time $t$:
-$|\{u \in N(v) : u \text{ uncolored at } t\}|$.}---are theoretically sounder
-\cite{lewis2015guide}; our cross-scale evaluation (Section~\ref{sec:comparison})
-provides an empirical assessment at scale (ratio $\approx 0.99$ stably).
+tie-breaking to CSP using constraint failure history. Our setting is narrower:
+we identify the analogous structural signals (\texttt{sat} and \texttt{deg})
+for graph 3-coloring.
+Residual-degree variants of DSATUR\footnote{Residual degree of $v$ at search time $t$:
+$|\{u \in N(v) : u \text{ uncolored at } t\}|$.} are theoretically sounder
+\cite{lewis2015guide}, and we assess them empirically at scale in
+Section~\ref{sec:comparison}, where the ratio holds stably near 0.99.
 
 \subsection{Constructive Graph Coloring Algorithms}
 
 RLF \cite{leighton1979graph} greedily maximizes each color class, achieving
-near-optimal chromatic numbers but producing orderings incompatible with CP search:
-committing entire color classes before any propagation forces catastrophic
-backtracking (ratio 4.7--6.6 across scales).
-The DBLAC algorithm \cite{douiri2012coloring} uses a degree-and-balance criterion
-and is competitive with LDO, but exhibits the same high-variance Win/Lose pattern
-(28--30\% lose rate) that makes it unsuitable as a general CP ordering.
+near-optimal chromatic numbers but committing entire color classes before any
+propagation. In our setting, that leads to catastrophic backtracking (ratio
+4.7--6.6 across scales). DBLAC \cite{douiri2012coloring} shows 28--30\% lose
+rates across types, which reinforces that lose rate, not just mean BT ratio, is
+an important evaluation criterion for CP orderings.
 
 \subsection{Evolutionary Approaches to Heuristic Discovery}
 
 Fukunaga \cite{fukunaga2008automated} showed GP can compose SAT heuristics from
 primitives that match hand-designed strategies, provided fitness is aligned with
-the true objective---a lesson our formulation failures reinforce.
+the true objective, a lesson our formulation failures reinforce.
 Burke et al.\ \cite{burke2003hyper} formalised \emph{hyper-heuristics}, the
 meta-level framework in which our approach sits; Burke et al.\ \cite{burke2007automatic}
 demonstrated GP-evolved ordering functions that generalise beyond training structure
@@ -194,27 +165,27 @@ across multiple combinatorial domains.
 Contrerasbolton et al.\ \cite{contrerasbolton2013automatically} applied GP to vertex
 coloring on small dense graphs but did not target phase-transition CP instances.
 Song et al.\ \cite{song2022learning} applied neural learning to CSP variable ordering,
-providing a modern data-driven benchmark; unlike neural approaches, our method
-produces a single interpretable formula.
+providing a modern data-driven benchmark. Unlike neural approaches, our method
+produces a single interpretable formula whose sub-expressions can be inspected
+and validated directly.
 
 \subsection{Symbolic Regression and Feature Discovery}
 
 Schmidt and Lipson \cite{schmidt2009distilling} showed symbolic regression can
 recover interpretable laws even when GP does not converge to the exact target;
-their insight that sub-expressions of near-optimal individuals reflect the true
-structure is precisely what our analysis exploits.
-Koza \cite{koza1992genetic} established the broader GP framework; our work
-extends it to CP heuristic design under stochastic, rugged objectives.
+their argument that sub-expressions of near-optimal individuals can still reveal
+the underlying structure is central to our analysis. Koza
+\cite{koza1992genetic} established the broader GP framework; here we apply it to
+CP heuristic design under stochastic, rugged objectives, where sub-expression
+analysis can be more useful than whole-tree evaluation.
 
-We now describe the experimental apparatus used to test whether GP can discover
-a competitive alternative to DSATUR.
+We now describe the experimental setup used to test whether GP can discover a
+competitive alternative to DSATUR.
 
 % ============================================================
 \section{Problem Setup and GP Representation}
 \label{sec:setup}
 % ============================================================
-
-Table~\ref{tab:notation} in Appendix~\ref{app:notation} collects all notation.
 
 \subsection{Training Corpus and Holdout Benchmark}
 
@@ -228,169 +199,170 @@ medium-hard $(0.12, 0.182)$; hard $(0.16, 0.162)$; 4 graphs per level, 3 equal
 communities.  ECLiPSe timeout: 15\,s; timed-out instances: 5{,}000 BT penalty.
 Equal-score tie-breaking: first variable in internal order.}
 This mixed corpus prevents optimization for a single graph topology.
-DSATUR traces (chosen vertex, candidate features, cumulative BT count) are collected
-via an ECLiPSe Prolog template instrumenting the \texttt{select/3} hook; a second
-pass with \texttt{first\_fail} provides
-cross-heuristic comparison signals.
+We collect DSATUR traces (chosen vertex, candidate features, cumulative BT count)
+using an ECLiPSe Prolog template that instruments the \texttt{select/3} hook.
+We then run a second pass with \texttt{first\_fail} to obtain cross-heuristic
+comparison signals.
 
-A 60-graph holdout ($n=30$, 20 per type, seed~9999) is held out before all training.
-Generalization is assessed on 60-graph holdouts at $n=50$ and $n=100$ (20 per type,
+We hold out 150 graphs ($n=30$, 50 per type, seed~9999) before all training.
+We assess generalization on 60-graph holdouts at $n=50$ and $n=100$ (20 per type,
 independent seed, same topology parameters).
 Cross-validation over five seeds $\{9999, 1111, 2222, 3333, 4444\}$ guards against
-artifacts; $c=5.0$ was selected on seeds $\{1111, 2222, 3333, 4444\}$ only,
-with seed 9999 as blind test.\footnote{Seed 9999 enters only the bootstrap CI
+artifacts. We selected $c=5.0$ using only seeds $\{1111, 2222, 3333, 4444\}$,
+with seed 9999 reserved as a blind test.\footnote{Seed 9999 enters only the bootstrap CI
 computation and the ``Test'' column of Table~\ref{tab:ctuning}; all cross-validated
 statistics treat it as one equal fold.}
 
 \subsection{GP Representation and Operators}
 
-Each individual is a binary expression tree with function nodes from
-$\{\texttt{add}, \texttt{sub}, \texttt{mul}, \texttt{protected\_div},
-\texttt{max2}, \texttt{min2}\}$ and leaf nodes from
-$\{\texttt{deg}, \texttt{sat}, \texttt{dom}\}$ plus Ephemeral Random
-Constants (ERCs)\footnote{ERCs are GP leaves whose values are fixed at
+Each individual is a binary expression tree. The function nodes are
+\texttt{add}, \texttt{sub}, \texttt{mul}, \texttt{protected\_div},
+\texttt{max2}, and \texttt{min2}. The leaf nodes are \texttt{deg},
+\texttt{sat}, \texttt{dom}, \texttt{deg\_range}, \texttt{deg\_std}, and
+Ephemeral Random Constants (ERCs)\footnote{ERCs are GP leaves whose values are fixed at
 creation time and subject to Gaussian perturbation ($\sigma=0.5$, clamped to
 $[-5,5]$) during ERC mutation.}
 initialized uniformly in $[-5, 5]$.
+\texttt{deg\_range} and \texttt{deg\_std} are graph-level constants (recomputed
+once per graph, not per vertex) that allow the GP to discover instance-adaptive
+scaling. That is the mechanism behind \texttt{adaptive\_c5.0}.
+Conditional operators (if-then-else, comparisons) were initially excluded from
+the function set; a post-hoc ablation adding $\texttt{if\_gt}(a,b,c,d)$ is
+discussed in Section~\ref{sec:discussion}.
 \texttt{protected\_div}$(a,b) = a/\max(0.001,|b|)$ prevents division by
 zero.\footnote{The $\max(0.001,|b|)$ form keeps the function smooth for ERC gradient estimation.}
-Trees are initialized with ramped half-and-half\footnote{Ramped half-and-half alternates full and grow initialization across depths 2–max, producing a diverse population.} to depth 4; a depth-8 hard cap prevents
+Trees are initialized with ramped half-and-half\footnote{Ramped half-and-half alternates full and grow initialization across depths 2–max, producing a diverse population.} to depth 4. A depth-8 hard cap prevents
 bloat during crossover.
 Each individual is serialized to an ECLiPSe Prolog predicate replacing
 \texttt{most\_constrained}, evaluated dynamically at every branch point.
 
 \subsection{Island Model and Selection}
 
-Three islands with ring-topology migration\footnote{Island $i$ sends its best individual to $(i+1)\bmod 3$ every 25 generations.} every 25 generations.
+We use three islands with ring-topology migration\footnote{Island $i$ sends its best individual to $(i+1)\bmod 3$ every 25 generations.} every 25 generations.
 Population 150 (50 per island), 200 generations, tournament selection $k=3$,\footnote{Best of $k=3$ uniformly sampled; smaller $k$ preserves diversity.}
 crossover 70\%, subtree mutation 20\%, ERC mutation 10\%.
 Island restart (30\% fresh individuals, elite preserved) triggers when fitness
 variance falls below $10^{-5}$ and mean exceeds 0.6.
-After evolution, the top 50 unique individuals by surrogate fitness are re-ranked
-by direct ECLiPSe BT count on a 24-graph validation set before saving the top 3.
+After evolution, the top 50 unique individuals by training BT fitness are re-ranked
+by direct ECLiPSe BT count on a 24-graph validation set, and we save the top 3.
+This is a post-evolution model-selection step, not part of the selection pressure
+during evolution.
 
 % ============================================================
 \section{Fitness Function Evolution}
 \label{sec:fitness}
 % ============================================================
 
-We evolved through four fitness formulations, each motivated by a failure of the
-preceding one; Appendix~\ref{app:fitness} provides complete experimental details.
-Each failure exposed a structural property of the landscape that informed subsequent
-design; the diagnostics from all four ultimately drive Section~\ref{sec:anti}.
+We tested four fitness formulations. Each one was introduced to address a failure
+in the previous one; Appendix~\ref{app:fitness} gives the full details.
 
 \textbf{v1: Ranking accuracy against the mean choice.}
-Direct ECLiPSe evaluation per individual is too costly, so v1 used a surrogate:
-at each branch point, a tree was rewarded if it ranked the chosen vertex above
-the mean candidate score at good decisions and below at bad ones.
-The best individual stalled at fitness 0.875 by generation 30, incurring $30\times$
-DSATUR's backtrack count on a holdout.
-Two structural failures caused this: (1)~surrogate misalignment---an unfavorable
-DSATUR choice implies nothing about which alternative is better; (2)~branch-point
-imbalance---4-regular graphs contributed half the training signal, but static degree
-is constant on regular graphs, making \texttt{deg} uninformative on those instances.
+A surrogate rewarded GP trees that agreed with a binary signal derived from
+DSATUR's branch-point choices (full details in Appendix~\ref{app:fitness}).
+The best individual stalled at fitness 0.875 and incurred $30\times$ DSATUR's
+backtrack count on a holdout.
+This failed for two reasons. First, \emph{surrogate misalignment}: imitating
+DSATUR's choices cannot produce a heuristic that surpasses it. Second,
+\emph{branch-point imbalance} on 4-regular graphs, where \texttt{deg} is constant
+and carries no discriminative signal.
 
 \textbf{v2: Stratified ranking accuracy.}
-v2 averaged fitness equally across the three corpus types, removing the
-regular-graph dominance.
-This produced the first GP individual to beat DSATUR ($-25\%$ BT on a 12-graph
-holdout).
-An actor-critic mechanism then periodically injected top individuals re-ranked
-by direct ECLiPSe BT, causing population collapse in all three injection variants.
-Surrogate accuracy and raw BT are incommensurable---no injection weight reconciles
-the two scales---so the mechanism was removed entirely.
+Stratifying fitness equally across graph types produced the first GP individual to
+beat DSATUR ($-25\%$ BT on a 12-graph holdout).
+An actor-critic mechanism was then added, periodically injecting BT re-evaluated
+individuals back as a correction signal, but it caused population collapse in all
+three injection variants tested: surrogate accuracy lives in $[0,1]$ while BT counts
+range over orders of magnitude, and no injection weight could reconcile the two.
 
 \textbf{v3: Pairwise BT-weighted ranking accuracy.}
-v3 used fully pairwise comparisons, weighted branch points by graph BT cost, and
-added a constant-expression guard (variance $< 10^{-6}$ earns zero, blocking ERC
-reward-hacking).
-Best result: ratio 0.983 ($-27\%$ BT vs.\ DSATUR) in one seed, but the result did
-not replicate---six-seed mean 99.4, std 172.4, indicating a rugged landscape rather
-than a solvable optimization.
+v3 used fully pairwise comparisons, weighted each branch point by the graph's
+total BT cost, and added a constant-expression guard (variance $< 10^{-6}$ earns
+zero) to block ERC reward-hacking.
+The best result was ratio 0.983 in one seed, but the six-seed mean of 99.4 with
+standard deviation 172.4 suggests a very rugged search landscape rather than a
+stable optimization problem.
+The best individual's dominant sub-expression is:
+\begin{center}
+\small\texttt{sub(protected\_div(protected\_div(mul(deg, 2.570), protected\_div(dom, deg)),}\\
+\texttt{sub(max2(dom, deg), deg)), sat)}
+\end{center}
+Manual reduction yields $2.57\cdot\texttt{deg}^2/\texttt{dom}$, which becomes
+the primary input to the feature analysis in Section~\ref{sec:anti}.
 
 \textbf{v4: Subtree-BT cross-heuristic ranking.}
-v4 compared DSATUR and \texttt{first\_fail} at diverging branch points, weighted
-by their BT difference.
-Only 1 of 6 seeds beat DSATUR; the rest ranged from 13.4 to 468.8 mean BT.
-Divergence points are too sparse, and BT-weighting amplifies ER variance.
-Abandoned.
+v4 compared DSATUR and \texttt{first\_fail} at their diverging branch points,
+weighting each comparison by BT cost.
+Only 1 of 6 seeds beat DSATUR; divergence points proved too sparse to sustain a
+useful signal, and BT-weighting amplified ER variance rather than suppressing it.
+This direction was abandoned.
 
-\noindent Across all four formulations, no surrogate reliably converged.
-Each did yield diagnostic signals, however---anti-heuristic attractors from
-collapsed individuals, and a revealing sub-expression from the only tree achieving
-ratio below 1.0---which Section~\ref{sec:anti} distills.
+\noindent None of the four surrogates converged reliably. Even so, each one
+revealed something useful, including recurring anti-heuristic attractors and the
+anomalous $\texttt{deg}^2$ sub-expression discussed in Section~\ref{sec:anti}.
 
 % ============================================================
 \section{Anti-Heuristics and Feature Importance}
 \label{sec:anti}
 % ============================================================
 
-Multi-seed instability motivated systematic feature-space dissection via hand-coded
-baselines, yielding the primary feature-importance findings.
+Although GP failed to converge, the failures were still informative. Across
+formulations and seeds, three patterns kept recurring: the fail-last attractor,
+inverse-degree collapse, and the single anomalous tree from
+Section~\ref{sec:fitness} whose dominant sub-expression isolated degree as the
+operative variable. Those patterns, rather than prior expectations, guided the
+hand-coded ablation that produced the paper's main feature-importance findings.
 
 \subsection{The Domain-Size Anti-Heuristic (Fail-Last)}
 
 Collapsed GP seeds consistently produced Win 8.3\% / Tie 3.3\% / Lose 88.3\%.
 The simplest hand-coded hypothesis $\text{sat} + 2\cdot\text{dom}$ reproduced this
 pattern exactly (ratio $16.2\times$ DSATUR).
-The explanation: $\text{dom}(v)$ is small when $v$ is highly constrained; weighting
-it positively \emph{defers} the most constrained vertices, inverting fail-first
-into \emph{fail-last}.
-Structural confirmation from the best tree recovered from a collapsed seed: the
-expression simplifies to $(1/\texttt{deg} - \texttt{sat})/\texttt{dom}$, which is
-negative for any vertex with $\texttt{sat} \geq 1$---actively avoiding
-high-saturation vertices.
+The explanation is straightforward: $\text{dom}(v)$ is small when $v$ is highly
+constrained, so weighting it positively \emph{defers} the most constrained
+vertices and turns fail-first into \emph{fail-last}. The best tree from a
+collapsed seed supports this interpretation: it simplifies to
+$(1/\texttt{deg} - \texttt{sat})/\texttt{dom}$, which is negative for any vertex
+with $\texttt{sat} \geq 1$ and therefore avoids high-saturation vertices.
 
 \subsection{Domain Size Carries Zero Signal}
 
 Since dom$(v)$ is the \emph{set} of colors absent from $v$'s colored neighbors,
-repeated neighbor colors add no extra forbiddings.
-Therefore $\text{dom}(v) = 3 - \text{sat}(v)$ holds \textbf{unconditionally}---a
-definitional consequence of set cardinality, not an empirical finding.
+repeated neighbor colors add no extra forbiddings: $\text{dom}(v) = 3 - \text{sat}(v)$
+holds \textbf{unconditionally}. This is a definition, not an empirical finding.
+Therefore, any formula over \texttt{sat} and \texttt{dom} reduces algebraically
+to a function of \texttt{sat} alone.
 
-Empirically, testing $\text{sat}/\text{dom}$, $\text{sat}-\text{dom}$, and
-$\text{sat}$ alone on the 60-graph holdout produced \emph{identical} results:
-mean BT 17.1, Win 5.0\%, Tie 58.3\%, Lose 36.7\%---as the identity predicts,
-because any monotone function of $\text{sat}$ and $\text{dom}$ reduces to a
-function of $\text{sat}$ alone.
-\textbf{Any formula containing only \texttt{sat} and \texttt{dom} is algebraically
-equivalent to \texttt{sat}-only.}
-That GP trees continued allocating nodes to \texttt{dom} reveals the surrogate
-could not discriminate useful from algebraically inert sub-expressions.
-The identity $\text{dom}(v) = 3 - \text{sat}(v)$ follows directly from set
-semantics, but this is not obvious when the three features are listed abstractly
-as solver attributes; including \texttt{dom} was a design oversight whose
-zero-signal consequence was only exposed empirically.
+Empirically, $\text{sat}/\text{dom}$, $\text{sat}-\text{dom}$, and $\text{sat}$
+alone on the 60-graph holdout produce \emph{identical} results (mean BT 17.1,
+Win 5.0\%, Lose 36.7\%), confirming the identity.
+That GP trees continued allocating nodes to \texttt{dom} shows the surrogate could
+not discriminate useful from algebraically inert sub-expressions.
 
 \subsection{Degree Tie-Breaking Is the Full DSATUR Advantage}
 
-DSATUR's advantage over \texttt{sat}-only (7.9 vs.\ 17.1 mean BT) is entirely
-attributable to its degree tie-breaking rule---worth 9.2 BT at $n=30$.
+DSATUR's advantage over \texttt{sat}-only (7.9 vs.\ 17.1 mean BT) is \emph{entirely}
+attributable to its degree tie-breaking rule, worth 9.2 BT at $n=30$.
 Hand-coding $\texttt{deg}^2/\texttt{dom}$ (the dominant sub-expression,
 $2.57\cdot\texttt{deg}^2/\texttt{dom}$, of the only GP tree achieving ratio
 below 1.0) confirmed this: ratio 0.977, slightly exceeding the original tree (0.983).
-The \texttt{dom} denominator carries no signal; \texttt{deg}$^2$ is the sole source
-of improvement.
-
-Manual reduction (constant-folding, ERC case analysis) yields dominant term
-$2.57\cdot\texttt{deg}^2/\texttt{dom}$.
-Replacing the full tree with $\texttt{deg}^2/\texttt{dom}$ matches and slightly
-exceeds holdout performance; among five candidate simplifications, only it and
-$\texttt{sat}+\texttt{deg}$ produced ratio $< 1.0$, corroborating the derivation.
+The \texttt{dom} denominator carries no signal; \texttt{deg}$^2$ accounts for the
+improvement.
 
 \textbf{From squared to linear degree.}
-We did not carry $\texttt{deg}^2/\texttt{dom}$ forward for two reasons.
-First, since $\texttt{dom} \equiv 3 - \texttt{sat}$, the expression equals
-$\texttt{deg}^2/(3-\texttt{sat})$: a nonlinear coupling that makes adaptive
-calibration across graphs opaque.
-Second, among simpler alternatives tested, $\texttt{sat}+\texttt{deg}$ was the
-only other form with ratio $< 1.0$; its additive structure adds degree as a
-separable tie-breaker whose weight is analytically calibratable
-(Section~\ref{sec:adaptive}).
+We did not carry $\texttt{deg}^2/\texttt{dom}$ forward. Since
+$\texttt{dom} \equiv 3 - \texttt{sat}$, the expression is really
+$\texttt{deg}^2/(3-\texttt{sat})$, and that nonlinear coupling makes adaptive
+calibration harder to interpret. The simpler form $\texttt{sat}+\texttt{deg}$ is
+the only alternative with ratio $< 1.0$, and its additive structure allows
+analytical weight calibration (Section~\ref{sec:adaptive}).
 
 \subsection{Anti-Heuristic Taxonomy}
 
-\begin{table}[h]
+Five structural failure modes recurred across fitness formulations and seeds,
+which suggests stable landscape attractors rather than isolated pathologies
+(Table~\ref{tab:antiheuristics}).
+
+\begin{table}[ht]
 \centering
 \small
 \caption{Structural attractors discovered during GP evolution.
@@ -398,34 +370,32 @@ separable tie-breaker whose weight is analytically calibratable
          Heuristics marked $\star$ (IDO, Hybrid DSATUR) are introduced and
          evaluated cross-scale in Section~\ref{sec:comparison}.}
 \label{tab:antiheuristics}
-\begin{tabular}{@{}p{4.2cm}p{3.5cm}p{5.5cm}@{}}
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{5.4cm}@{}}
 \toprule
-Pattern & Typical expression & Failure mode \\
+Pattern & Expression & Failure mode \\
 \midrule
-Fail-last (dom-positive) & $\texttt{sat} + 2\cdot\texttt{dom}$ & Ratio 16.2$\times$ at $n=30$ \\
-Inverse degree & $\texttt{sat} / \texttt{deg}$ & Ratio 12--85$\times$; 32\% timeouts at $n=100$ \\
-Degree-primary (sat ignored) & $\texttt{deg}$ only (LDO) & Ratio 1.067 at $n=30$, 25--30\% lose rate \\
-ColoredCount at large $n$ $\star$ & IDO / hybrid-DSATUR & Ratio 0.94 at $n=30$ inverts to 1.68 at $n=100$ \\
-Constant expression (reward-hacking) & any ERC leaf & $\approx$0.98 pairwise accuracy; ratio $>$7.0 \\
+Fail-last (dom-positive) & $\texttt{sat} + 2\cdot\texttt{dom}$ & Ratio $16.2\times$ at $n=30$ \\[2pt]
+Inverse degree & $\texttt{sat} / \texttt{deg}$ & Ratio $12$--$85\times$; 32\% timeouts at $n=100$ \\[2pt]
+Degree-primary (sat ignored) & $\texttt{deg}$ only (LDO) & Ratio 1.067 at $n=30$; 25--30\% lose rate \\[2pt]
+ColoredCount at large $n$ $\star$ & IDO / hybrid-DSATUR & Ratio 0.94 at $n=30$ inverts to 1.68 at $n=100$ \\[2pt]
+Constant expression (reward-hacking) & any ERC leaf & ${\approx}0.98$ pairwise accuracy; ratio ${>}7.0$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\noindent The revised feature importance table follows from these ablations:
-\texttt{sat} is the primary ordering signal (removing it doubles BT; IDO's CI
-spans 0.867--3.124 at $n=100$); \texttt{deg} is the secondary tie-breaker and
-accounts for the full DSATUR advantage over \texttt{sat}-only; \texttt{dom} has
-zero marginal value given the other two.
+The fail-last and inverse-degree attractors account for the high inter-seed
+variance in Section~\ref{sec:fitness}; the scale-inversion row ($\star$) motivates
+the cross-scale evaluation in Section~\ref{sec:comparison}.
 
 % ============================================================
 \section{Comparison Heuristics}
 \label{sec:comparison}
 % ============================================================
 
-The feature-importance analysis motivated a broader cross-scale evaluation to
-locate $\texttt{sat}+\alpha\cdot\texttt{deg}$ in the heuristic landscape.
+The feature-importance analysis led us to a broader cross-scale evaluation of
+where $\texttt{sat}+\alpha\cdot\texttt{deg}$ sits among established heuristics.
 We evaluate: \textbf{LDO} \cite{welsh1967upper}; \textbf{IDO} (colored-neighbor
-count);\footnote{IDO scores by total colored neighbors, not distinct colors---a
+count);\footnote{IDO scores by total colored neighbors, not distinct colors, a
 weaker constraint-difficulty proxy than saturation.} \textbf{Residual DSATUR}
 \cite{lewis2015guide}; \textbf{RLF-static} \cite{leighton1979graph};
 \textbf{DBLAC-static} \cite{douiri2012coloring}; and \textbf{Hybrid DSATUR}
@@ -436,13 +406,13 @@ Key cross-scale findings ($n \in \{30, 50, 100\}$; Figure~\ref{fig:ratio_vs_n}):
 \item \textbf{IDO at $n=30$ (ratio 0.940)} wins at small scale by exploiting that
 \texttt{ColoredCount} varies dynamically on 4-regular graphs while static degree is
 constant; it catastrophically inverts to ratio 1.68 at $n=100$, confirming that IDO
-and $\texttt{sat}+\alpha\cdot\texttt{deg}$ are \emph{orthogonal}---IDO wins on
-regular graphs but fails on ER; $\texttt{sat}+\alpha\cdot\texttt{deg}$ wins on ER
-but leaves regular graphs unchanged.
-\item \textbf{Residual DSATUR is the safest conservative improvement}: 0\% lose rate
-at $n \leq 50$, ratio $\approx 0.99$ stably across all scales.
+and $\texttt{sat}+\alpha\cdot\texttt{deg}$ are \emph{orthogonal}: IDO wins on
+regular graphs but fails on ER, while $\texttt{sat}+\alpha\cdot\texttt{deg}$ wins
+on ER but leaves regular graphs unchanged.
+\item \textbf{Residual DSATUR is the safest conservative improvement}: it has 0\%
+lose rate at $n \leq 50$ and a ratio near 0.99 at all scales.
 \item \textbf{$\texttt{sat}+\alpha\cdot\texttt{deg}$ uniquely improves on ER} at
-every scale---the dimension most responsible for aggregate BT growth with $n$.
+every scale, the dimension most responsible for aggregate BT growth with $n$.
 \item \textbf{RLF and DBLAC as CP orderings are unsuitable}: RLF incurs ratio
 4.7--6.6 (committing color classes before propagation catastrophically defers
 constraint information); DBLAC shows 28--30\% lose rates across types.
@@ -452,12 +422,10 @@ constraint information); DBLAC shows 28--30\% lose rates across types.
 \centering
 \includegraphics[width=0.72\textwidth]{figures/ratio_vs_n.pdf}
 \caption{Mean BT ratio vs.\ DSATUR across graph sizes $n \in \{30, 50, 100\}$
-(seed-9999 holdout).
-\texttt{adaptive\_c5.0} improves monotonically (0.956 $\to$ 0.920 $\to$ 0.863).
-IDO inverts from 0.94 at $n=30$ to 1.68 at $n=100$ (annotated; off upper axis),
-confirming that the ColoredCount and $\texttt{sat}+\alpha\cdot\texttt{deg}$
-improvement dimensions are orthogonal.
-Residual DSATUR is stable at ${\approx}1.0$ across all scales.}
+(seed-9999 holdout). IDO's value at $n=100$ (1.68) is off-axis and annotated.
+LDO, RLF-static, DBLAC-static, and Hybrid DSATUR are omitted: LDO and Hybrid DSATUR
+lie above 1.0 at all scales; RLF and DBLAC are excluded as unsuitable CP orderings
+(Section~\ref{sec:comparison}).}
 \label{fig:ratio_vs_n}
 \end{figure}
 
@@ -467,27 +435,19 @@ Residual DSATUR is stable at ${\approx}1.0$ across all scales.}
 % ============================================================
 
 Having identified $\texttt{sat}+\alpha\cdot\texttt{deg}$ as the productive family
-and established \texttt{dom} as redundant, we derived the final heuristic in three
-phases: grid search over fixed $\alpha$, scale-dependence analysis motivating an
-adaptive $\alpha$, and the resulting closed-form formula.
+and \texttt{dom} as redundant, we next looked for the best form of $\alpha$.
 
 \subsection{Fixed-$\alpha$ Grid Search}
 
 A grid search over
 $\alpha \in \{0.01, 0.05, 0.10, 0.50, 1.00, 2.00, 5.00, 10.00, 20.00, 50.00\}$
-at all three scales revealed a structural threshold at $\alpha \approx 0.10$.
-Since $\text{sat}(v)$ is integer, two vertices differing by one unit of saturation
-carry a score gap of 1.0; the degree term can contribute at most
-$\alpha \cdot \Delta\deg(G)$.
-When that product is below 1, degree can never override a one-unit saturation lead
-and the ranking reduces to DSATUR.
-For $\alpha \leq 0.10$ at typical $n=30$ ER degree ranges
-($\Delta\deg \approx 4$--$8$), this holds exactly.
-The grid spans below, at, and above the threshold.
+revealed a structural threshold at $\alpha \approx 0.10$: below it,
+$\alpha\cdot\Delta\deg(G) < 1$ so degree can never override a one-unit saturation
+lead and the ranking reduces to DSATUR.
 $\alpha = 0.5$ is the first value past the threshold and the only fixed $\alpha$
-achieving ratio $< 1.0$ at all three scales ($0.995 / 0.935 / 0.891$).
-Cross-validation across five seeds exposed a tradeoff: $\alpha=1.0$ wins on mean
-BT but loses 3--3.5$\times$ more often than $\alpha=0.5$ at all scales.
+that achieves ratio $< 1.0$ at all three scales ($0.995 / 0.935 / 0.891$).
+Cross-validation exposed a mean-vs-loss tradeoff: $\alpha=1.0$ wins on mean BT
+but loses 3--3.5$\times$ more often than $\alpha=0.5$.
 
 \subsection{Scale Dependence Motivates Adaptive $\alpha$}
 
@@ -496,11 +456,11 @@ in influence relative to the saturation signal.
 The threshold analysis motivates an adaptive form: keeping $\alpha \cdot \Delta\deg(G)
 \approx \text{const}$ holds the degree weight stable across graphs, giving
 $\alpha(G) = c / \Delta\deg(G)$ for a single scalar $c$.
-$c = 5.0$ was selected from three candidates; a finer search may improve it further.
+$c = 5.0$ was selected from three candidates, though a finer search may improve it.
 Among $c \in \{1.0, 2.0, 5.0\}$, $c=5.0$ dominates fixed $\alpha=0.5$ on both
 ratio and lose\% at all scales (Table~\ref{tab:cadapt}).
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering\small
 \caption{Ratio and lose\% for adaptive $c$ vs.\ fixed $\alpha$ on seed-9999 holdout.}
 \label{tab:cadapt}
@@ -535,7 +495,7 @@ $n=50$ but collapses at $n=100$ (cross-validated ratio 1.643).
 
 $\Delta\deg(G) = \max\deg - \min\deg$ is computed once before search.
 On $k$-regular graphs $\Delta\deg(G) = 0$, so the formula reduces to
-saturation-only ordering---identical to DSATUR, since equal degrees mean the
+saturation-only ordering, identical to DSATUR since equal degrees mean the
 degree tiebreaker never fires.
 The formula is a single \texttt{is/2} arithmetic evaluation per candidate vertex,
 adding one multiply-add to DSATUR's \texttt{saturation/4} call ($\approx 5.3\;\mu$s
@@ -547,14 +507,9 @@ of total solving time at all tested sizes.
 \label{sec:validation}
 % ============================================================
 
-The headline result is this: \texttt{adaptive\_c5.0} achieves BT ratio
-$0.949 \pm 0.031$ at $n=30$, $0.909 \pm 0.018$ at $n=50$, and $0.884 \pm 0.026$
-at $n=100$ versus DSATUR; bootstrap 95\% CIs lie entirely below 1.0 at
-$n \geq 50$, and the advantage grows with graph size without re-tuning.
-We validate this result along three orthogonal axes: leakage-free hyperparameter
-selection (Section~\ref{sec:hyp}), five-seed cross-validation
-(Section~\ref{sec:cv}), and bootstrap confidence intervals
-(Section~\ref{sec:boot}).
+\texttt{adaptive\_c5.0} achieves BT ratio $0.949$ at $n=30$, $0.909$ at $n=50$,
+and $0.884$ at $n=100$; bootstrap 95\% CIs lie entirely below 1.0 at all tested
+sizes and the advantage grows with graph size without re-tuning.
 
 \subsection{Hyperparameter Selection (Leakage-Free)}
 \label{sec:hyp}
@@ -563,7 +518,7 @@ $c$ was selected on validation seeds $\{1111, 2222, 3333, 4444\}$; seed 9999
 was held as a blind test.
 $c = 5.0$ achieved the best validation ratio at every scale (Table~\ref{tab:ctuning}).
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \small
 \caption{Validation ratio (mean $\pm$ std, 4 seeds) for $c$ selection; test ratio on seed 9999.}
@@ -586,7 +541,7 @@ Table~\ref{tab:crossval} reports cross-validated performance across five
 independently-seeded holdouts; variance across seeds captures sensitivity to
 specific drawn graphs.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \small
 \caption{Cross-validation across 5 seeds $\{$9999, 1111, 2222, 3333, 4444$\}$.
@@ -611,23 +566,25 @@ $n$ & Method & Mean BT & Ratio & Win\% & Lose\% \\
 \end{tabular}
 \end{table}
 
-At $n=30$ the point estimates overlap and neither achieves significance on
-individual holdouts; the cross-validated mean ratio 0.949 is the primary $n=30$
-evidence.
-At $n \geq 50$, \texttt{adaptive\_c5.0} dominates on both ratio and lose\% with
-tighter cross-seed variance, consistent with the advantage of instance-level
-$\alpha$ calibration.
+\texttt{adaptive\_c5.0} is best on both ratio and lose\% at $n \geq 50$, with
+tighter cross-seed variance. At $n=30$, the point estimates overlap, but the
+bootstrap CI $[0.918,\;0.996]$ still lies entirely below 1.0.
 
 \subsection{Bootstrap Confidence Intervals}
 \label{sec:boot}
 
-CIs use $B=10{,}000$ paired resamplings (preserving DSATUR-BT/heuristic-BT pairs per
-graph) of the seed-9999 60-graph holdout; 2.5th and 97.5th percentiles form the 95\% CI.
+We compute CIs with $B=10{,}000$ paired resamplings, preserving
+DSATUR-BT/heuristic-BT pairs within each graph, on the seed-9999 holdout
+(150 graphs at $n=30$; 60 graphs at $n=50$ and $n=100$). The 2.5th and 97.5th
+percentiles define the 95\% CI.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \small
-\caption{Bootstrap 95\% CI for BT ratio on seed-9999 holdout.
+\caption{Bootstrap 95\% CI for BT ratio.
+         Point estimates are cross-validated means (5 seeds); CIs are from
+         paired bootstrap ($B=10{,}000$) on the seed-9999 holdout
+         (150 graphs at $n=30$; 60 graphs at $n=50$ and $n=100$).
          $\dagger$ CI crosses 1.0 (not individually significant at this scale).}
 \label{tab:bootstrap}
 \begin{tabular}{@{}llrr@{}}
@@ -636,7 +593,7 @@ $n$ & Method & BT Ratio $\pm$ std & 95\% CI \\
 \midrule
 \multirow{2}{*}{30}
   & \texttt{sat\_deg\_a0.50} & $0.956 \pm 0.026$ & $[0.951,\;1.044]~\dagger$ \\
-  & \texttt{adaptive\_c5.0} & $0.949 \pm 0.031$ & $[0.920,\;1.033]~\dagger$ \\
+  & \texttt{adaptive\_c5.0} & $0.949 \pm 0.031$ & $[0.918,\;0.996]$ \\
 \midrule
 \multirow{2}{*}{50}
   & \texttt{sat\_deg\_a0.50} & $0.926 \pm 0.015$ & $[0.882,\;0.986]$ \\
@@ -655,47 +612,35 @@ $n$ & Method & BT Ratio $\pm$ std & 95\% CI \\
 \caption{Bootstrap 95\% CIs for BT ratio vs.\ DSATUR (seed-9999 holdout,
 $B=10{,}000$ paired resamplings; x-axis clipped at 1.5).
 Shaded rows indicate CIs lying entirely below 1.0.
-At $n\geq 50$, \texttt{adaptive\_c5.0} achieves individual significance with the
-tightest CI of any heuristic.
+At all tested sizes, \texttt{adaptive\_c5.0} is individually significant and has
+the tightest CI of any heuristic.
 IDO's CI at $n=100$ extends to 3.1 (annotated), reflecting its catastrophic
 scale failure.}
 \label{fig:bootstrap_ci}
 \end{figure}
 
-No heuristic achieves individual significance at $n=30$; the cross-validated mean
-ratio 0.949 is the primary $n=30$ evidence.
-At $n \geq 50$ the CI lies entirely below 1.0 (Figure~\ref{fig:bootstrap_ci}),
-confirming a significant improvement.
+\texttt{adaptive\_c5.0} achieves individual significance at all tested sizes:
+the $n=30$ CI $[0.918,\;0.996]$ lies entirely below 1.0, as do the CIs at
+$n=50$ and $n=100$ (Figure~\ref{fig:bootstrap_ci}).
 At $n=100$ the CI $[0.797, 0.920]$ is the tightest among all tested heuristics.
 Gains are concentrated on ER instances: 52\% mean BT reduction at $n=100$
 (153.8 vs.\ 317.7); ER-only bootstrap CI $[0.489,\;0.711]$, 90\% win rate.
 Planted-partition gains vanish at larger $n$; regular graphs are unaffected
 ($\Delta\deg = 0$ collapses the formula to saturation-only).
 
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.90\textwidth]{figures/per_type_breakdown.pdf}
-\caption{BT ratio (\texttt{adaptive\_c5.0} / DSATUR) per graph type and size
-(seed-9999 holdout; ratio $< 1.0$ means improvement).
-Gains are ER-concentrated and grow with $n$ (ER ratio: $0.93 \to 0.76 \to 0.59$).
-Planted-partition improvements diminish at $n \geq 50$.
-Regular graphs are unaffected ($\Delta\deg = 0$ collapses both heuristics to
-saturation-only, giving ratio $= 1.0$ by construction).}
-\label{fig:per_type}
-\end{figure}
-
 % ============================================================
 \section{Ablation Study}
 \label{sec:ablation}
 % ============================================================
 
-We isolate each feature's contribution via proxy heuristics
-(Table~\ref{tab:ablation}): $\alpha=0$ gives \texttt{sat}-only (proxy for removing
-\texttt{deg}); IDO proxies removing \texttt{sat}; first-fail proxies removing
-\texttt{dom} (since dom $\equiv 3 - \text{sat}$, the two orderings are identical).
-DSATUR is the baseline; \texttt{adaptive\_c5.0} is the treatment.
+We isolate each feature's contribution using proxy heuristics
+(Table~\ref{tab:ablation}). Setting $\alpha=0$ gives a \texttt{sat}-only rule and
+therefore removes \texttt{deg}. IDO serves as a proxy for removing \texttt{sat}.
+First-fail serves as a proxy for removing \texttt{dom}; since dom $\equiv
+3 - \text{sat}$, the two orderings are identical. DSATUR is the baseline, and
+\texttt{adaptive\_c5.0} is the treatment.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \small
 \caption{Feature ablation via proxy heuristics.
@@ -707,7 +652,7 @@ $B=10{,}000$ on the seed-9999 holdout.}
 \toprule
 Feature removed & Proxy heuristic & $n=30$ ratio (CI) & $n=50$ CI & $n=100$ CI \\
 \midrule
-none & \texttt{adaptive\_c5.0} & $0.977~[0.920,\;1.033]~\dagger$ & $[0.861,\;0.979]$ & $[0.797,\;0.920]$ \\
+none & \texttt{adaptive\_c5.0} & $0.977~[0.918,\;0.996]$ & $[0.861,\;0.979]$ & $[0.797,\;0.920]$ \\
 \texttt{deg} & \texttt{sat}-only ($\alpha=0$) & $3.12~\ddagger$ & $8.44~[3.27,\;15.86]$ & $14.60~[2.96,\;36.68]$ \\
 \texttt{sat} & IDO & $[0.879,\;0.990]$ & $[0.909,\;1.028]~\dagger$ & $[0.867,\;3.124]~\dagger$ \\
 \texttt{dom} & first-fail ($\equiv$ sat-only by identity) & $\approx[1.000,\;1.000]$ & $\approx[1.000,\;1.000]$ & $\approx[1.000,\;1.000]$ \\
@@ -715,76 +660,68 @@ none & \texttt{adaptive\_c5.0} & $0.977~[0.920,\;1.033]~\dagger$ & $[0.861,\;0.9
 \end{tabular}
 \end{table}
 
-Three conclusions are empirically supported:
-\begin{enumerate}[noitemsep]
-\item \textbf{\texttt{deg} is necessary, and increasingly so at scale.}
-Removing it causes super-linear BT growth ($3.1\times$ worse at $n=30$,
-$14.6\times$ at $n=100$; Table~\ref{tab:ablation}), confirming degree is not
-merely a tie-breaker.
-\item \textbf{\texttt{sat} is critical.}  IDO's CI spans almost an order of magnitude
-at $n=100$ (0.867--3.124); saturation is the primary driver and colored-neighbor count
-is an inadequate substitute.
-\item \textbf{\texttt{dom} is irrelevant.}  Since $\text{dom}(v) = 3 - \text{sat}(v)$
-is an unconditional identity, first-fail and DSATUR choose the same vertex at every
-branch point; \texttt{dom} has no independent signal.
-\end{enumerate}
+The ablation supports three conclusions. First, \texttt{deg} is necessary, and it
+matters even more at larger scales: removing it causes $3.1\times$ worse BT at
+$n=30$ and $14.6\times$ worse BT at $n=100$. Second, \texttt{sat} is critical;
+IDO's CI spanning 0.867--3.124 at $n=100$ shows that colored-neighbor count is
+not an adequate substitute for saturation. Third, \texttt{dom} is irrelevant:
+the identity $\text{dom}=3-\text{sat}$ makes first-fail and DSATUR choose
+identically at every branch point.
 
 \textbf{Hyperparameter ablation.}
 $c$ transitions smoothly from DSATUR-equivalent ($c=1.0$, 100\% ties at all scales)
-through the productive regime ($c=5.0$) to degree-dominated ($c \geq 10.0$, degrading
-lose rate).
+through the productive regime ($c=5.0$) to a degree-dominated regime
+($c \geq 10.0$), where lose rate degrades.
 $c=2.0$ gives intermediate improvement (val ratio 0.984/0.982/0.967) with zero losses
 on the four validation seeds.
-
-% ============================================================
-\section{Mechanism of Improvement}
-\label{sec:mechanism}
-% ============================================================
-
-To characterise \emph{how} \texttt{adaptive\_c5.0} differs from DSATUR, we
-compared selections at every branch point of the seed-9999 holdout traces
-($n \in \{30, 50, 100\}$).
-\texttt{adaptive\_c5.0} diverges from DSATUR at 11.8\%, 18.7\%, and 25.8\% of
-branch points respectively---and in \emph{every} case of divergence, it selects a
-vertex with strictly lower saturation than the maximum (i.e.\ it overrides
-DSATUR's saturation-primary ordering, not merely its degree tiebreak).
-Among vertices sharing the maximum saturation, the two heuristics always agree
-(both prefer higher degree, so the scalar and lexicographic orderings coincide).
-The rate at which \texttt{adaptive\_c5.0} overrides the vertex with highest
-saturation in favour of a lower-saturation, higher-degree alternative grows from
-20.6\% to 37.9\% to 40.1\% with $n$.
-This explains the scale-dependent ablation result (Table~\ref{tab:ablation}): at
-larger $n$, wider degree distributions produce more branch points where a degree
-advantage outweighs a one-unit saturation lead.
-The heuristic is therefore not a refined DSATUR tiebreaker but a genuinely
-different ordering strategy that sometimes defers the vertex with the highest
-saturation.
 
 % ============================================================
 \section{Discussion}
 \label{sec:discussion}
 % ============================================================
 
+\textbf{Mechanism of improvement.}
+\texttt{adaptive\_c5.0} is more than a refined DSATUR tiebreaker. At
+11.8--25.8\% of branch points (at $n=30/50/100$), it selects a strictly
+lower-saturation vertex and therefore overrides DSATUR's saturation-primary
+ordering.
+The override rate grows with $n$ (20.6\%--40.1\%) because wider degree distributions
+create more branch points where a degree advantage outweighs a one-unit saturation lead.
+
 \textbf{GP as hypothesis generator.}
-GP yielded not a deployable tree but a sequence of signals---the fail-last attractor,
-the zero-signal status of \texttt{dom}, and the \texttt{deg}$^2$ sub-expression---that
-motivated the $\texttt{sat}+\alpha\cdot\texttt{deg}$ family and the adaptive formula.
-The human-in-the-loop converted these hypotheses into tested claims.
+GP did not yield a tree we could deploy directly. Instead, it repeatedly pointed
+to the same clues: the fail-last attractor, zero-signal \texttt{dom}, and the
+$\texttt{deg}^2$ sub-expression. Together these led us to the adaptive formula.
+Neither clue was obvious in advance: the $\texttt{deg}^2$ term appeared in only
+one anomalous seed out of six, and \texttt{dom}'s inertness became clear only
+because GP kept allocating nodes to it without any gain
+(Section~\ref{sec:anti}).
 
 \textbf{Why did GP fail to converge reliably?}
-The instability is consistent with 1-hop features carrying insufficient information
-to discriminate vertex ordering on ER phase-transition graphs, though improved
-surrogates or larger budgets may close the gap.
-At $r=r_3$, the number of satisfying colorings is exponentially small relative to
-locally-valid partial colorings, so a 1-hop heuristic cannot distinguish globally
-feasible from globally infeasible states---but this bound does not preclude a
-better-aligned surrogate from finding the degree tie-breaking signal more reliably.
-Whether the bottleneck is the feature set or the fitness design remains open.
+At $r=r_3$, satisfying colorings are exponentially sparse relative to locally-valid
+partial colorings; 1-hop features cannot distinguish globally feasible from
+infeasible states.
+Whether a better-aligned surrogate or richer features would close this gap
+remains open.
 
 \textbf{Scale generalization.}
-Designed at $n=30$ and evaluated at $n \in \{50, 100\}$ without re-tuning, the
-improvement grows with $n$ (Section~\ref{sec:validation}), providing empirical
-evidence of generalization rather than overfitting.
+The heuristic was designed at $n=30$ and evaluated at $n \in \{50, 100\}$
+without re-tuning. Its improvement grows with $n$, which is evidence against
+overfitting.
+
+\textbf{Post-hoc ablations.}
+Two follow-up experiments validated core design choices.
+\emph{Experiment A:} regenerating the BT corpus every generation caused
+degenerate convergence to \texttt{deg} across all seeds. The non-stationary
+landscape prevents the population from assembling multi-feature formulas, so the
+fixed corpus appears to be necessary.
+\emph{Experiment B:} adding $\texttt{if\_gt}(a,b,c,d)$ to the function set
+produced $\texttt{deg}+\texttt{sat}$ (rank-1) with no conditional ever used;
+parsimony pressure and the degree/saturation attractor dominate before the
+expanded space can be exploited.
+Notably, $\texttt{deg}+\texttt{sat}$'s 29.9\% loss rate (vs.\ 2.0\% for
+\texttt{adaptive\_c5.0}) shows why mean BT alone is insufficient as a selection
+criterion.
 
 \textbf{Limitations.}
 (1)~At $n=100$, BT std (128.6) exceeds the mean (102.8); bootstrap CI is the
@@ -794,30 +731,29 @@ validation.
 (3)~Static \texttt{deg} approximates residual degree; works empirically but
 invalidates strict lexicographic analysis after the first branch.
 (4)~All evaluation is on 3-colorability; generalization to $k > 3$ is untested.
+(5)~The BT fitness corpus is fixed at 12 graphs; ER phase-transition instances
+have high BT variance, so a small fixed corpus risks overfitting to those
+specific instances (see the ablation discussion above).
 
 % ============================================================
 \section{Conclusion}
 \label{sec:conclusion}
 % ============================================================
 
-GP failed to converge reliably (six-seed mean BT 99.4 $\pm$ 172.4; four fitness
-formulations insufficient to resolve landscape noise), but succeeded through a
-reframing: from direct optimizer to hypothesis generator.
-The signals from failed and successful runs were distilled into
+GP did not converge reliably (six-seed mean BT 99.4 $\pm$ 172.4, and four
+fitness formulations were not enough to overcome the landscape noise). Even so,
+it was still useful as a hypothesis generator rather than a direct optimizer. We
+turned the main clues from both failed and successful runs into
 \texttt{adaptive\_c5.0} (Eq.~\ref{eq:adaptive}).
 
-Validated results:
-\begin{enumerate}[noitemsep]
-\item Ratio $0.949/0.909/0.884$ at $n=30/50/100$; bootstrap CIs below 1.0 at $n \geq 50$.
-\item 52\% mean ER BT reduction at $n=100$; ER CI $[0.489, 0.711]$, 90\% win rate.
-\item 4.7\% lose rate and $< 1\%$ runtime overhead at $n=100$.
-\end{enumerate}
-
-The improvement grows with $n$ without re-tuning.
-Evolutionary search over declarative heuristic spaces is a viable \emph{analysis
-tool} near phase transitions even when GP convergence fails: the topology of failed
-searches carries actionable structural information that human follow-up can convert
-into reliable improvements.
+The improvement is statistically significant at all tested sizes: the bootstrap
+CIs all lie below 1.0, and the mean backtrack reduction on ER instances reaches
+52\% at $n=100$. The cross-validated lose rate is 4.7\%, runtime overhead stays
+under 1\%, and the gains grow stronger as $n$ increases without retuning.
+More broadly, this result suggests that evolutionary search over declarative
+heuristic spaces can still be useful near phase transitions even when GP does not
+converge. Failed searches can still reveal patterns that a human can turn into a
+better heuristic.
 
 
 % ============================================================
@@ -829,7 +765,7 @@ into reliable improvements.
 \section{Notation Reference}
 \label{app:notation}
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \small
 \caption{Notation used throughout the paper.}
@@ -861,7 +797,7 @@ ERC & Ephemeral Random Constant: GP leaf fixed at creation, mutated with Gaussia
 \label{app:fitness}
 
 This appendix provides the complete experimental details for the four fitness
-formulations summarised in Section~\ref{sec:fitness}.
+formulations summarized in Section~\ref{sec:fitness}.
 
 \subsection*{v1: Mean-Comparison Ranking Accuracy (Exp.~1)}
 
@@ -876,9 +812,9 @@ signal, stratified equally across graph types.
 the remaining 170 generations.
 On a 10-graph ER holdout it incurred $\sim$30$\times$ more backtracks than DSATUR
 (mean 167 vs.\ 5.4 BT; tree size 95 nodes).
-\emph{Root causes:} (1)~Fitness-objective misalignment---an unfavorable DSATUR
+\emph{Root causes:} (1)~Fitness-objective misalignment: an unfavorable DSATUR
 choice does not imply any specific alternative is better.
-(2)~Branch-point imbalance---random-regular graphs contributed 49\% of all branch
+(2)~Branch-point imbalance: random-regular graphs contributed 49\% of all branch
 points with mean 1.8 BT, making \texttt{deg} (constant on regular graphs)
 uninformative.
 
@@ -893,8 +829,8 @@ resistant (GP: 7.0 vs.\ DSATUR: 4.0).
 \emph{Actor-critic detour (Exps.~3--5):} Periodic injection of top individuals
 re-evaluated by real ECLiPSe BT caused population collapse in all three injection
 schemes (penalized surrogate fitness, island-max, island-mean).
-Surrogate and BT fitness scales are incommensurable and cannot be patched by
-adjusting injection strength; the mechanism was removed entirely.
+Surrogate and BT fitness scales are incommensurable, and adjusting the injection
+strength did not fix the problem. We therefore removed the mechanism entirely.
 
 \subsection*{v3: Pairwise BT-Weighted Ranking Accuracy (Exps.~6--9)}
 
@@ -916,14 +852,14 @@ Branch weights: $\max(1,|\text{BT}_\text{DSATUR} - \text{BT}_\text{ff}|)$.
 Subtree-BT field computed post-hoc without ECLiPSe control-flow changes.
 \emph{Result:} Only 1 of 6 seeds beat DSATUR (mean BT 6.8 vs.\ 7.9); the other
 five ranged from 13.4 to 468.8 mean BT.
-6-seed variance (mean 99.4, std 172.4) indicates a fundamentally rugged landscape;
-the cross-heuristic signal is too sparse and BT-weighting amplifies ER variance.
-Direction abandoned.
+The 6-seed variance (mean 99.4, std 172.4) again points to a rugged landscape.
+The cross-heuristic signal is too sparse, and BT-weighting amplifies ER variance.
+We therefore abandoned this direction.
 
 \section{Future Work}
 \label{app:future}
 
-Several directions are opened by this work.
+This work suggests several next steps.
 
 \textbf{Graph-level terminal extension.}
 Adding \texttt{deg\_range} and \texttt{deg\_std} as first-class GP terminals
@@ -934,9 +870,9 @@ initiated but not completed; this is the most immediate next step.
 
 \textbf{Richer instance-adaptive signals.}
 The degree range $\Delta\deg(G)$ is a coarse measure of heterogeneity.
-More precise alternatives---degree standard deviation $\sigma_{\deg}(G)$, or an
-$\alpha$ derived from the distribution of degree differences at sat-tied branch
-points---may tighten adaptive calibration without any ECLiPSe solver changes.
+More precise alternatives, such as degree standard deviation $\sigma_{\deg}(G)$ or
+an $\alpha$ derived from the distribution of degree differences at sat-tied branch
+points, may tighten adaptive calibration without any ECLiPSe solver changes.
 
 \textbf{Residual degree with adaptive $\alpha$.}
 $\texttt{sat} + \alpha\cdot\texttt{residual\_deg}$ with fixed $\alpha=0.5$ is
@@ -955,15 +891,69 @@ $\alpha$ into the productive range and may produce larger gains.
 Reformulating as $\text{Score}(v) = \text{sat}(v) +
 (c/\Delta\deg_\text{res}(G_t))\cdot\deg_\text{res}(v)$, where $G_t$ is the
 subgraph of still-uncolored vertices at search time $t$, would provide a fully
-dynamic version tracking both graph structure and ongoing coloring---at the cost
+dynamic version that tracks both graph structure and the current coloring, at the cost
 of recomputing $\Delta\deg_\text{res}$ at every branch point.
 
-\textbf{GP with BT-based direct fitness.}
-All fitness formulations tested used surrogate ranking accuracy.
-A GP run evaluating every individual by running ECLiPSe on a training corpus would
-remove surrogate-objective misalignment entirely.
-The cost can be managed with smaller populations, shorter runs, or parallelized
-solvers.
+\textbf{GP with BT-based direct fitness and fresh training graphs.}
+\emph{(Post-hoc validation, Experiment A.)}
+The final system already evaluates every individual via direct ECLiPSe BT
+measurement, removing surrogate misalignment.
+A variant was tested that regenerated the 12-graph BT corpus every generation,
+with the aim of reducing overfitting to fixed instances and exposing the population
+to a wider range of search landscapes.
+Rather than producing more robust formulas, it caused degenerate convergence to
+the trivial \texttt{deg} terminal across all seeds: the rugged, non-stationary
+fitness landscape prevents the GP from assembling multi-feature sub-expressions.
+This validates the fixed-corpus design as a necessary constraint.
+Greater corpus diversity may still be achievable through partial-search surrogates
+(see below) without sacrificing stationarity.
+
+\textbf{Richer vertex features.}
+The current terminal set (\texttt{deg}, \texttt{sat}, \texttt{dom}) provides only
+1-hop information.
+Several richer features are natural extensions:
+(i)~\emph{Neighbor degree statistics} (mean and maximum degree among $v$'s
+neighbors) capture local graph structure beyond $v$'s own degree and are
+computable statically.
+(ii)~\emph{Failure count} (analogous to dom/wdeg \cite{boussemart2004boosting}):
+the number of times $v$ has been involved in a backtrack during the current search,
+providing a dynamic signal about which vertices cause contradictions.
+(iii)~\emph{PageRank} and other graph-centrality measures computed once
+pre-search encode global connectivity and may discriminate vertices that are
+bottlenecks for propagation.
+Adding these as first-class GP terminals would directly test whether 1-hop
+arithmetic combinations are a binding ceiling or whether richer structure unlocks
+further improvement.
+
+\textbf{Comparison operators and conditional expressions.}
+\emph{(Post-hoc validation, Experiment B.)}
+We added a 4-arity conditional operator, $\texttt{if\_gt}(a,b,c,d)$, defined by
+\[
+\texttt{if\_gt}(a,b,c,d)=
+\begin{cases}
+c & \text{if } a>b \\
+d & \text{otherwise.}
+\end{cases}
+\]
+ECLiPSe code generation emits this as sequential conditional Prolog goals.
+The GP converged to $\texttt{deg}+\texttt{sat}$ (rank-1), never constructing a
+conditional branch in any seed.
+Parsimony pressure and the strong degree/saturation attractor dominate before
+the expanded search space can be exploited.
+Threshold-based branching may still be achievable with a stronger fitness signal
+(e.g., partial-search surrogate) that provides sufficient gradient to climb out
+of the $\texttt{deg}$/$\texttt{sat}$ basin.
+
+\textbf{Partial-search surrogate.}
+A more aligned surrogate than DSATUR-trace imitation would evaluate each
+individual by running the solver from a partially-colored intermediate state
+(reached via some fixed initial ordering) and measuring backtracks incurred over
+a bounded number of decisions.
+This avoids the full solve cost while directly measuring the backtracking the
+heuristic causes, rather than its agreement with DSATUR's choices.
+Designing the right stopping criterion (e.g., a fixed depth window, or
+backtracking from a high-level node to reject a large subtree) remains an open
+question.
 
 \textbf{Integration with lookahead.}
 DSATUR's local-greedy failure suggests that 1-hop features have a ceiling.

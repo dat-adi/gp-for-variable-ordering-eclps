@@ -1,0 +1,86 @@
+\relax 
+\citation{garey1979computers}
+\citation{cheeseman1991hard}
+\citation{brelaz1979new}
+\citation{cheeseman1991hard}
+\citation{mitchell1992hard}
+\citation{cheeseman1991hard}
+\citation{achlioptas1999sharp}
+\citation{hogg1996refining}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{}\protected@file@percent }
+\citation{haralick1980increasing}
+\citation{welsh1967upper}
+\citation{brelaz1979new}
+\citation{lewis2015guide}
+\citation{gent1996empirical}
+\citation{boussemart2004boosting}
+\citation{lewis2015guide}
+\citation{brelaz1979new}
+\citation{leighton1979graph}
+\citation{douiri2012coloring}
+\citation{fukunaga2008automated}
+\citation{burke2003hyper}
+\citation{contrerasbolton2013automatically}
+\citation{burke2007automatic}
+\citation{burke2010automatic}
+\citation{song2022learning}
+\citation{koza1992genetic}
+\citation{schmidt2009distilling}
+\citation{schmidt2009distilling}
+\citation{holland1983stochastic}
+\citation{fortunato2010community}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Phase Transitions and Variable Ordering}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Evolutionary Heuristic Discovery and Symbolic Regression}{2}{}\protected@file@percent }
+\citation{apt2007constraint}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Methods}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Training Corpus}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Holdout Benchmark}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}GP Representation and Operators}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Fitness Function Evolution}{3}{}\protected@file@percent }
+\newlabel{sec:fitness}{{4}{3}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Fitness v1: Mean-Comparison Ranking Accuracy}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Fitness v2: Stratified Ranking Accuracy}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Fitness v3: Pairwise BT-Weighted Ranking Accuracy}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Fitness v4: Subtree-BT Ranking Correlation with Cross-Heuristic Signals}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Final GP Configuration}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Anti-Heuristics and Feature Importance}{5}{}\protected@file@percent }
+\citation{haralick1980increasing}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}The Domain-Size Anti-Heuristic (Fail-Last)}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Domain Size Carries Zero Signal}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Degree Tie-Breaking Is the Full DSATUR Advantage}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Anti-Heuristic Taxonomy}{6}{}\protected@file@percent }
+\citation{welsh1967upper}
+\citation{lewis2015guide}
+\citation{leighton1979graph}
+\citation{douiri2012coloring}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Anti-heuristics and structural attractors discovered during GP evolution. Ratios are relative to DSATUR (lower $=$ better); values above 1.0 are worse.}}{7}{}\protected@file@percent }
+\newlabel{tab:antiheuristics}{{1}{7}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}Revised Feature Importance}{7}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Comparison Heuristics}{7}{}\protected@file@percent }
+\newlabel{sec:comparison}{{6}{7}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}From GP to Hand-Designed: The Adaptive Heuristic}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Fixed-$\alpha $ Grid Search}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Scale Dependence Motivates Adaptive $\alpha $}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Heuristic Definition}{9}{}\protected@file@percent }
+\newlabel{eq:adaptive}{{1}{9}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Validation}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Hyperparameter Selection (Leakage-Free)}{9}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Validation ratio (mean $\pm $ std, 4 val seeds) for $c$ selection and test ratio on held-out seed 9999.}}{9}{}\protected@file@percent }
+\newlabel{tab:ctuning}{{2}{9}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Cross-Validation (5 Seeds)}{9}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Cross-validation: mean $\pm $ std across 5 seeds $\{$9999, 1111, 2222, 3333, 4444$\}$. Ratio $< 1.0$ means fewer BTs than DSATUR per graph on average. DSATUR baseline ratio is 1.000 at all scales by definition.}}{10}{}\protected@file@percent }
+\newlabel{tab:crossval}{{3}{10}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Bootstrap Confidence Intervals}{10}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Bootstrap 95\% CI for BT ratio relative to DSATUR on seed-9999 holdout. $\dagger $ CI crosses 1.0 (not individually significant at this scale).}}{10}{}\protected@file@percent }
+\newlabel{tab:bootstrap}{{4}{10}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Per-Type Breakdown}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Ablation Study}{11}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Feature ablation: proxy for each removed feature, with bootstrap 95\% CI for BT ratio. $\dagger $ CI crosses 1.0. Values given as point estimate $[lower, upper]$.}}{11}{}\protected@file@percent }
+\newlabel{tab:ablation}{{5}{11}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10}Discussion}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Future Work}{12}{}\protected@file@percent }
+\bibstyle{acm}
+\bibdata{gp-3-coloring}
+\@writefile{toc}{\contentsline {section}{\numberline {12}Conclusion}{13}{}\protected@file@percent }
+\gdef \@abspage@last{13}

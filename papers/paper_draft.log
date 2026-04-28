@@ -1,9 +1,9 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2025.2.26)  25 APR 2026 01:04
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2025.2.26)  26 APR 2026 10:27
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
-**main.tex
-(./main.tex
+**paper_draft.tex
+(./paper_draft.tex
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
 (/usr/share/texlive/texmf-dist/tex/latex/base/article.cls
@@ -268,25 +268,26 @@ File: l3backend-pdftex.def 2024-01-04 L3 backend support: PDF output (pdfTeX)
 \l__color_backend_stack_int=\count294
 \l__pdf_internal_box=\box57
 )
-(./main.aux)
-\openout1 = `main.aux'.
+(./paper_draft.aux)
+\openout1 = `paper_draft.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 22.
-LaTeX Font Info:    ... okay on input line 22.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 24.
+LaTeX Font Info:    ... okay on input line 24.
 \c@lstlisting=\count295
- (/usr/share/texlive/texmf-dist/tex/context/base/mkii/supp-pdf.mkii
+
+(/usr/share/texlive/texmf-dist/tex/context/base/mkii/supp-pdf.mkii
 [Loading MPS to PDF converter (version 2006.09.02).]
 \scratchcounter=\count296
 \scratchdimen=\dimen180
@@ -308,19 +309,19 @@ Package epstopdf-base Info: Redefining graphics rule for `.eps' on input line 4
 File: epstopdf-sys.cfg 2010/07/13 v1.3 Configuration of (r)epstopdf for TeX Liv
 e
 ))
-LaTeX Info: Redefining \microtypecontext on input line 22.
-Package microtype Info: Applying patch `item' on input line 22.
-Package microtype Info: Applying patch `toc' on input line 22.
-Package microtype Info: Applying patch `eqnum' on input line 22.
-Package microtype Info: Applying patch `footnote' on input line 22.
-Package microtype Info: Applying patch `verbatim' on input line 22.
+LaTeX Info: Redefining \microtypecontext on input line 24.
+Package microtype Info: Applying patch `item' on input line 24.
+Package microtype Info: Applying patch `toc' on input line 24.
+Package microtype Info: Applying patch `eqnum' on input line 24.
+Package microtype Info: Applying patch `footnote' on input line 24.
+Package microtype Info: Applying patch `verbatim' on input line 24.
 Package microtype Info: Generating PDF output.
 Package microtype Info: Character protrusion enabled (level 2).
 Package microtype Info: Using default protrusion set `alltext'.
 Package microtype Info: Automatic font expansion enabled (level 2),
 (microtype)             stretch: 20, shrink: 20, step: 1, non-selected.
 Package microtype Info: Using default expansion set `alltext-nott'.
-LaTeX Info: Redefining \showhyphens on input line 22.
+LaTeX Info: Redefining \showhyphens on input line 24.
 Package microtype Info: No adjustment of tracking.
 Package microtype Info: No adjustment of interword spacing.
 Package microtype Info: No adjustment of character kerning.
@@ -338,14 +339,14 @@ File: mt-cmr.cfg 2013/05/19 v2.2 microtype config. file: Computer Modern Roman
 * layoutoffset:(h,v)=(0.0pt,0.0pt)
 * modes: 
 * h-part:(L,W,R)=(50.0pt, 514.295pt, 50.0pt)
-* v-part:(T,H,B)=(72.26999pt, 650.43001pt, 72.26999pt)
+* v-part:(T,H,B)=(86.72377pt, 612.84885pt, 95.39737pt)
 * \paperwidth=614.295pt
 * \paperheight=794.96999pt
 * \textwidth=514.295pt
-* \textheight=650.43001pt
+* \textheight=612.84885pt
 * \oddsidemargin=-22.26999pt
 * \evensidemargin=-22.26999pt
-* \topmargin=-37.0pt
+* \topmargin=-22.54622pt
 * \headheight=12.0pt
 * \headsep=25.0pt
 * \topskip=11.0pt
@@ -383,95 +384,222 @@ File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
 (/usr/share/texlive/texmf-dist/tex/latex/microtype/mt-msb.cfg
 File: mt-msb.cfg 2005/06/01 v1.0 microtype config. file: AMS symbols (b) (RS)
-) [1
+)
 
-{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}] [2]
-Overfull \hbox (4.9749pt too wide) in paragraph at lines 247--261
+LaTeX Warning: Citation `garey1979computers' on page 1 undefined on input line 
+59.
+
+
+LaTeX Warning: Citation `cheeseman1991hard' on page 1 undefined on input line 6
+3.
+
+
+LaTeX Warning: Citation `brelaz1979new' on page 1 undefined on input line 68.
+
+
+LaTeX Warning: Citation `cheeseman1991hard' on page 1 undefined on input line 1
+08.
+
+
+LaTeX Warning: Citation `mitchell1992hard' on page 1 undefined on input line 10
+9.
+
+
+LaTeX Warning: Citation `cheeseman1991hard' on page 1 undefined on input line 1
+12.
+
+
+LaTeX Warning: Citation `achlioptas1999sharp' on page 1 undefined on input line
+ 112.
+
+
+LaTeX Warning: Citation `hogg1996refining' on page 1 undefined on input line 11
+5.
+
+[1
+
+{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}]
+
+LaTeX Warning: Citation `haralick1980increasing' on page 2 undefined on input l
+ine 118.
+
+
+LaTeX Warning: Citation `welsh1967upper' on page 2 undefined on input line 119.
+
+
+
+LaTeX Warning: Citation `brelaz1979new' on page 2 undefined on input line 121.
+
+
+LaTeX Warning: Citation `lewis2015guide' on page 2 undefined on input line 124.
+
+
+
+LaTeX Warning: Citation `gent1996empirical' on page 2 undefined on input line 1
+25.
+
+
+LaTeX Warning: Citation `boussemart2004boosting' on page 2 undefined on input l
+ine 128.
+
+
+LaTeX Warning: Citation `lewis2015guide' on page 2 undefined on input line 136.
+
+
+
+LaTeX Warning: Citation `brelaz1979new' on page 2 undefined on input line 138.
+
+
+LaTeX Warning: Citation `leighton1979graph' on page 2 undefined on input line 1
+42.
+
+
+LaTeX Warning: Citation `douiri2012coloring' on page 2 undefined on input line 
+143.
+
+
+LaTeX Warning: Citation `fukunaga2008automated' on page 2 undefined on input li
+ne 149.
+
+
+LaTeX Warning: Citation `burke2003hyper' on page 2 undefined on input line 152.
+
+
+
+LaTeX Warning: Citation `contrerasbolton2013automatically' on page 2 undefined 
+on input line 156.
+
+
+LaTeX Warning: Citation `burke2007automatic' on page 2 undefined on input line 
+160.
+
+
+LaTeX Warning: Citation `burke2010automatic' on page 2 undefined on input line 
+163.
+
+
+LaTeX Warning: Citation `song2022learning' on page 2 undefined on input line 16
+4.
+
+
+LaTeX Warning: Citation `koza1992genetic' on page 2 undefined on input line 169
+.
+
+
+LaTeX Warning: Citation `schmidt2009distilling' on page 2 undefined on input li
+ne 170.
+
+
+LaTeX Warning: Citation `schmidt2009distilling' on page 2 undefined on input li
+ne 171.
+
+
+LaTeX Warning: Citation `holland1983stochastic' on page 2 undefined on input li
+ne 186.
+
+
+LaTeX Warning: Citation `fortunato2010community' on page 2 undefined on input l
+ine 186.
+
+[2]
+
+LaTeX Warning: Citation `apt2007constraint' on page 3 undefined on input line 1
+94.
+
+
+Overfull \hbox (36.34605pt too wide) in paragraph at lines 213--222
 \OT1/cmr/m/n/10.95 (-20) Each in-di-vid-ual is a bi-nary ex-pres-sion tree with
- func-tion nodes from $\OMS/cmsy/m/n/10.95 f[]\OML/cmm/m/it/10.95 ; []; []; [];
- []; []\OMS/cmsy/m/n/10.95 g$
+ func-tion nodes drawn from $\OMS/cmsy/m/n/10.95 f[]\OML/cmm/m/it/10.95 ; []; [
+]; []; []; []\OMS/cmsy/m/n/10.95 g$
  []
 
-[3] [4]
-LaTeX Font Info:    Font shape `OT1/cmtt/bx/n' in size <10.95> not available
-(Font)              Font shape `OT1/cmtt/m/n' tried instead on input line 357.
+[3] [4] [5]
 
-Underfull \hbox (badness 10000) in paragraph at lines 407--407
+LaTeX Warning: Citation `haralick1980increasing' on page 6 undefined on input l
+ine 414.
+
+LaTeX Font Info:    Font shape `OT1/cmtt/bx/n' in size <10.95> not available
+(Font)              Font shape `OT1/cmtt/m/n' tried instead on input line 447.
+
+Underfull \hbox (badness 10000) in paragraph at lines 487--487
 []\OT1/cmr/m/n/10 (+20) Degree-primary (sat ig-
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 408--408
+Underfull \hbox (badness 10000) in paragraph at lines 488--488
 []\OT1/cmr/m/n/10 (+20) IDO / hybrid-
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 409--409
+Underfull \hbox (badness 10000) in paragraph at lines 489--489
 []\OT1/cmr/m/n/10 (+20) Constant ex-pres-sion
  []
 
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[5]
-<figures/ratio_vs_n.pdf, id=32, 390.13377pt x 251.40111pt>
-File: figures/ratio_vs_n.pdf Graphic file (type pdf)
-<use figures/ratio_vs_n.pdf>
-Package pdftex.def Info: figures/ratio_vs_n.pdf  used on input line 453.
-(pdftex.def)             Requested size: 370.29301pt x 238.6187pt.
- [6] [7 <./figures/ratio_vs_n.pdf>] [8]
-<figures/bootstrap_ci_forest.pdf, id=98, 425.68066pt x 461.95839pt>
-File: figures/bootstrap_ci_forest.pdf Graphic file (type pdf)
-<use figures/bootstrap_ci_forest.pdf>
-Package pdftex.def Info: figures/bootstrap_ci_forest.pdf  used on input line 65
-4.
-(pdftex.def)             Requested size: 349.71683pt x 379.54141pt.
-<figures/per_type_breakdown.pdf, id=99, 534.05835pt x 270.85002pt>
-File: figures/per_type_breakdown.pdf Graphic file (type pdf)
-<use figures/per_type_breakdown.pdf>
-Package pdftex.def Info: figures/per_type_breakdown.pdf  used on input line 677
-.
-(pdftex.def)             Requested size: 462.86235pt x 234.75317pt.
- [9] [10 <./figures/bootstrap_ci_forest.pdf>] [11 <./figures/per_type_breakdown
-.pdf>] [12] [13
 
-] (./main.bbl [14])
-[15] (./main.aux)
+Underfull \hbox (badness 10000) in paragraph at lines 503--503
+[]\OT1/cmr/m/n/10 (+20) Secondary tie-
+ []
+
+[6]
+
+LaTeX Warning: Citation `welsh1967upper' on page 7 undefined on input line 519.
+
+
+
+LaTeX Warning: Citation `lewis2015guide' on page 7 undefined on input line 522.
+
+
+
+LaTeX Warning: Citation `leighton1979graph' on page 7 undefined on input line 5
+23.
+
+
+LaTeX Warning: Citation `douiri2012coloring' on page 7 undefined on input line 
+525.
+
+[7] [8]
+
+LaTeX Warning: `h' float specifier changed to `ht'.
+
+[9] [10] [11] [12]
+No file paper_draft.bbl.
+[13] (./paper_draft.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
  ***********
+
+
+LaTeX Warning: There were undefined references.
+
  ) 
 Here is how much of TeX's memory you used:
- 8194 strings out of 476182
- 123011 string characters out of 5795595
- 1939975 words of memory out of 5000000
- 29844 multiletter control sequences out of 15000+600000
- 581622 words of font info for 228 fonts, out of 8000000 for 9000
+ 8054 strings out of 476182
+ 120851 string characters out of 5795595
+ 1943975 words of memory out of 5000000
+ 29762 multiletter control sequences out of 15000+600000
+ 577421 words of font info for 195 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 57i,14n,65p,1001b,365s stack positions out of 10000i,1000n,20000p,200000b,200000s
-</usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></us
-r/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb></usr/shar
-e/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmcsc10.pfb></usr/share/tex
-live/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></usr/share/texlive/t
-exmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/share/texlive/texmf-d
-ist/fonts/type1/public/amsfonts/cm/cmmi12.pfb></usr/share/texlive/texmf-dist/fo
-nts/type1/public/amsfonts/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts/typ
-e1/public/amsfonts/cm/cmmi9.pfb></usr/share/texlive/texmf-dist/fonts/type1/publ
-ic/amsfonts/cm/cmr10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsf
-onts/cm/cmr6.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/
-cmr7.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb
-></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/s
-hare/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/t
-exlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/share/texlive/
-texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/share/texlive/texmf-d
-ist/fonts/type1/public/amsfonts/cm/cmti10.pfb></usr/share/texlive/texmf-dist/fo
-nts/type1/public/amsfonts/cm/cmti9.pfb></usr/share/texlive/texmf-dist/fonts/typ
-e1/public/amsfonts/cm/cmtt10.pfb>
-Output written on main.pdf (15 pages, 370451 bytes).
+ 57i,14n,65p,1008b,363s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ </home/datadi/.texlive2023/texmf-var/fonts/pk/ljfour/jknappen/ec/tcrm1095.60
+0pk></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></
+usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb></usr/sh
+are/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/share/te
+xlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi12.pfb></usr/share/texlive/
+texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/share/texlive/texmf-d
+ist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/share/texlive/texmf-dist/fon
+ts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/texlive/texmf-dist/fonts/type1
+/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/texmf-dist/fonts/type1/publi
+c/amsfonts/cm/cmsy8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfo
+nts/cm/cmti10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm
+/cmtt10.pfb>
+Output written on paper_draft.pdf (13 pages, 212865 bytes).
 PDF statistics:
- 315 PDF objects out of 1000 (max. 8388607)
- 119 compressed objects within 2 object streams
+ 107 PDF objects out of 1000 (max. 8388607)
+ 68 compressed objects within 1 object stream
  0 named destinations out of 1000 (max. 500000)
- 48144 words of extra memory for PDF output out of 51595 (max. 10000000)
+ 41985 words of extra memory for PDF output out of 42996 (max. 10000000)
 
